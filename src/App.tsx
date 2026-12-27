@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from "react";
 import {
   LayoutDashboard,
@@ -7,8 +8,6 @@ import {
   FileText,
   Settings,
   ShieldCheck,
-  Search,
-  Bell,
   Plus,
   Activity,
   LockKeyhole,
@@ -23,6 +22,9 @@ import "./App.css";
 import Database from "./Database";
 import StaffDirectory from "./StaffDirectory";
 import Departments from "./Departments";
+import { onAuthStateChanged, signOut, type User } from "firebase/auth";
+import { auth } from "./firebase";
+import Login from "./Login";
 
 const navigation = [
   {
@@ -67,6 +69,7 @@ function getTotalStaff() {
     return 0;
   }
 }
+
 function getActiveProjects() {
   try {
     const tables = JSON.parse(
@@ -79,11 +82,10 @@ function getActiveProjects() {
     const projects = tables.find((table) => table.id === "projects");
 
     return (
-      projects?.records?.filter(
-        (project) =>
-          ["Planning", "In Development", "Testing"].includes(
-            project.status || ""
-          )
+      projects?.records?.filter((project) =>
+        ["Planning", "In Development", "Testing"].includes(
+          project.status || ""
+        )
       ).length ?? 0
     );
   } catch {
@@ -106,120 +108,153 @@ function getTotalDepartments() {
     return 0;
   }
 }
+
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
-const navigationRef = useRef<HTMLElement>(null);
+  const navigationRef = useRef<HTMLElement>(null);
 
-useEffect(() => {
-  function handleClickOutside(event: MouseEvent) {
-    if (
-      navigationRef.current &&
-      !navigationRef.current.contains(event.target as Node)
-    ) {
-      setActiveDropdown(null);
+  // Monitor Firebase authentication
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setCurrentUser(user);
+      setAuthLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // Close dropdowns when clicking outside or pressing Escape
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        navigationRef.current &&
+        !navigationRef.current.contains(event.target as Node)
+      ) {
+        setActiveDropdown(null);
+      }
     }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setActiveDropdown(null);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
+  // Show loading screen while Firebase checks authentication
+  if (authLoading) {
+    return (
+      <div className="login-page">
+        <p>Loading Royal Pixel Central...</p>
+      </div>
+    );
   }
 
-  function handleEscape(event: KeyboardEvent) {
-    if (event.key === "Escape") {
-      setActiveDropdown(null);
-    }
+  // Require authentication before displaying the dashboard
+  if (!currentUser) {
+    return <Login />;
   }
-
-  document.addEventListener("mousedown", handleClickOutside);
-  document.addEventListener("keydown", handleEscape);
-
-  return () => {
-    document.removeEventListener("mousedown", handleClickOutside);
-    document.removeEventListener("keydown", handleEscape);
-  };
-}, []);
 
   return (
     <div className="app-shell">
-    <header className="site-header">
-  <div className="brand">
-    <img
-      src="/royal-pixel-logo.png"
-      alt="Royal Pixel"
-      className="brand-logo"
-    />
-  </div>
+      <header className="site-header">
+        <div className="brand">
+          <img
+            src="/royal-pixel-logo.png"
+            alt="Royal Pixel"
+            className="brand-logo"
+          />
+        </div>
 
-  <nav className="top-navigation" ref={navigationRef}>
-    <div className="top-nav-groups">
-      {navigation.map((group) => (
-        <div className="top-nav-group" key={group.heading}>
+        <nav className="top-navigation" ref={navigationRef}>
+          <div className="top-nav-groups">
+            {navigation.map((group) => (
+              <div className="top-nav-group" key={group.heading}>
+                <button
+                  type="button"
+                  className={`top-nav-heading ${
+                    activeDropdown === group.heading ? "open" : ""
+                  }`}
+                  onClick={() =>
+                    setActiveDropdown(
+                      activeDropdown === group.heading ? null : group.heading
+                    )
+                  }
+                  aria-expanded={activeDropdown === group.heading}
+                >
+                  {group.heading}
+                  <ChevronDown size={14} />
+                </button>
+
+                {activeDropdown === group.heading && (
+                  <div className="nav-dropdown">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+
+                      return (
+                        <button
+                          key={item.name}
+                          className={`nav-dropdown-item ${
+                            activePage === item.name ? "active" : ""
+                          }`}
+                          onClick={() => {
+                            setActivePage(item.name);
+                            setActiveDropdown(null);
+                          }}
+                        >
+                          <Icon size={16} />
+                          <span>{item.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
           <button
             type="button"
-            className={`top-nav-heading ${
-              activeDropdown === group.heading ? "open" : ""
-            }`}
-            onClick={() =>
-              setActiveDropdown((current) =>
-                activeDropdown === group.heading ? null : group.heading
-              )
-            }
-            aria-expanded={activeDropdown === group.heading}
+            className="logout-button"
+            aria-label="Logout"
+            title="Logout"
+            onClick={() => {
+              void signOut(auth);
+            }}
           >
-            {group.heading}
-            <ChevronDown size={14} />
+            <LogOut size={16} />
           </button>
+        </nav>
 
-          {activeDropdown === group.heading && (
-            <div className="nav-dropdown">
-              {group.items.map((item) => {
-                const Icon = item.icon;
+        <div className="header-profile">
+          <div className="user-avatar">
+            {(currentUser.email?.split("@")[0] || "U")
+              .slice(0, 2)
+              .toUpperCase()}
+          </div>
 
-                return (
-                  <button
-                    key={item.name}
-                    className={`nav-dropdown-item ${
-                      activePage === item.name ? "active" : ""
-                    }`}
-                    onClick={() => {
-                      setActivePage(item.name);
-                      setActiveDropdown(null);
-                    }}
-                  >
-                    <Icon size={16} />
-                    <span>{item.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="user-info">
+            <strong>
+              {currentUser.email?.split("@")[0] || "User"}
+            </strong>
+            <span>Authenticated User</span>
+          </div>
+
+          <ChevronDown size={15} />
         </div>
-      ))}
-    </div>
-
-    <button
-      type="button"
-      className="logout-button"
-      aria-label="Logout"
-      title="Logout"
-      onClick={() =>
-        window.alert(
-          "Logout will be available once user authentication is configured."
-        )
-      }
-    >
-      <LogOut size={16} />
-    </button>
-  </nav>
-  <div className="header-profile">
-  <div className="user-avatar">LG</div>
-  <div className="user-info">
-    <strong>Administrator</strong>
-    <span>Executive Office</span>
-  </div>
-  <ChevronDown size={15} />
-</div>
-</header>
-
-
+      </header>
 
       <main className="main-area">
         <div className="page-topbar">
@@ -231,37 +266,38 @@ useEffect(() => {
         </div>
 
         <div className="page-content">
-{activePage === "Directory" ? (
-  <StaffDirectory />
-) : activePage === "Departments" ? (
-  <>
-    <div className="welcome-row">
-      <div>
-        <div className="eyebrow">COMPANY WORKSPACE</div>
-        <h1>Departments</h1>
-        <p>
-          Manage organizational departments, leadership, and personnel.
-        </p>
-      </div>
-    </div>
+          {activePage === "Directory" ? (
+            <StaffDirectory />
+          ) : activePage === "Departments" ? (
+            <>
+              <div className="welcome-row">
+                <div>
+                  <div className="eyebrow">COMPANY WORKSPACE</div>
+                  <h1>Departments</h1>
+                  <p>
+                    Manage organizational departments, leadership, and
+                    personnel.
+                  </p>
+                </div>
+              </div>
 
-    <Departments />
-  </>
-) : activePage === "Database" ? (
-  <>
-    <div className="welcome-row">
-      <div>
-        <div className="eyebrow">COMPANY WORKSPACE</div>
-        <h1>Database</h1>
-        <p>
-          Manage your organization's information in one place.
-        </p>
-      </div>
-    </div>
+              <Departments />
+            </>
+          ) : activePage === "Database" ? (
+            <>
+              <div className="welcome-row">
+                <div>
+                  <div className="eyebrow">COMPANY WORKSPACE</div>
+                  <h1>Database</h1>
+                  <p>
+                    Manage your organization's information in one place.
+                  </p>
+                </div>
+              </div>
 
-    <Database />
-  </>
-) : (
+              <Database />
+            </>
+          ) : (
             <>
               <div className="welcome-row">
                 <div>
@@ -298,24 +334,26 @@ useEffect(() => {
                             <span>{stat.label}</span>
                             <Icon size={19} />
                           </div>
+
                           <strong className="stat-number">
-  {stat.label === "Total Staff"
-    ? getTotalStaff()
-    : stat.label === "Active Projects"
-      ? getActiveProjects()
-      : stat.label === "Departments"
-        ? getTotalDepartments()
-        : 0}
-</strong>
-                         <span className="stat-description">
-  {stat.label === "Total Staff"
-    ? `${getTotalStaff()} staff members registered`
-    : stat.label === "Active Projects"
-      ? `${getActiveProjects()} active projects`
-      : stat.label === "Departments"
-        ? `${getTotalDepartments()} departments registered`
-        : "No records added yet"}
-</span>
+                            {stat.label === "Total Staff"
+                              ? getTotalStaff()
+                              : stat.label === "Active Projects"
+                                ? getActiveProjects()
+                                : stat.label === "Departments"
+                                  ? getTotalDepartments()
+                                  : 0}
+                          </strong>
+
+                          <span className="stat-description">
+                            {stat.label === "Total Staff"
+                              ? `${getTotalStaff()} staff members registered`
+                              : stat.label === "Active Projects"
+                                ? `${getActiveProjects()} active projects`
+                                : stat.label === "Departments"
+                                  ? `${getTotalDepartments()} departments registered`
+                                  : "No records added yet"}
+                          </span>
                         </div>
                       );
                     })}
