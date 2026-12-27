@@ -1,0 +1,45 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+
+
+:root {
+  font-family: "Inter", Arial, sans-serif;
+  color: #25252d;
+  background: #f5f6f8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  /* Royal Pixel Brand Colors */
+  --rp-dark-crimson: #8C001C;
+  --rp-deep-crimson: #A80020;
+  --rp-antique-gold: #C58C4C;
+  --rp-warm-gold: #E8B870;
+  --rp-pale-gold: #FFF4D8;
+
+  /* Interface Colors */
+  --rp-background: #f5f6f8;
+  --rp-text: #25252d;
+}
+
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--rp-gold);
+  outline-offset: 2px;
+}
