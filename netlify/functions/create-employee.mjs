@@ -1,5 +1,10 @@
 
+import { randomUUID } from "node:crypto";
 import { adminAuth } from "./utils/firebase-admin.mjs";
+import {
+  getSheetRows,
+  appendSheetRow,
+} from "./utils/google-sheets.mjs";
 
 const headers = {
   "Content-Type": "application/json",
@@ -13,6 +18,17 @@ function response(statusCode, data) {
   };
 }
 
+function isActive(value) {
+  return ["true", "yes", "1", "active"].includes(
+    String(value ?? "").trim().toLowerCase()
+  );
+}
+
+function getColumn(row, headerRow, name) {
+  const index = headerRow.indexOf(name);
+  return index === -1 ? "" : String(row[index] ?? "").trim();
+}
+
 export const handler = async (event) => {
   if (event.httpMethod === "OPTIONS") {
     return {
@@ -23,14 +39,17 @@ export const handler = async (event) => {
   }
 
   if (event.httpMethod !== "POST") {
-    return response(405, {
-      error: "Method not allowed.",
-    });
+    return response(405, { error: "Method not allowed." });
   }
 
+  let createdUser = null;
+
   try {
-    // Verify the administrator's Firebase session.
-    const authorization = event.headers.authorization || "";
+    const authorization =
+      event.headers?.authorization ||
+      event.headers?.Authorization ||
+      "";
+
     const token = authorization.startsWith("Bearer ")
       ? authorization.slice(7)
       : "";
@@ -41,10 +60,7 @@ export const handler = async (event) => {
       });
     }
 
-    const decodedToken = await adminAuth.verifyIdToken(
-      token,
-      true
-    );
+    const decodedToken = await adminAuth.verifyIdToken(token, true);
 
     if (decodedToken.role !== "Administrator") {
       return response(403, {
@@ -52,16 +68,28 @@ export const handler = async (event) => {
       });
     }
 
-    const body = JSON.parse(event.body || "{}");
+    let body;
+
+    try {
+      body = JSON.parse(event.body || "{}");
+    } catch {
+      return response(400, {
+        error: "Invalid request body.",
+      });
+    }
 
     const username = String(body.username || "")
       .trim()
       .toLowerCase();
 
-    const password = String(body.temporaryPassword || "");
+    const temporaryPassword = String(
+      body.temporaryPassword || ""
+    );
+
     const displayName = String(body.displayName || "").trim();
-    const role = String(body.role || "").trim();
-    const department = String(body.department || "").trim();
+    const position = String(body.position || "").trim();
+    const departmentId = String(body.departmentId || "").trim();
+    const roleId = String(body.roleId || "").trim();
 
     if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
       return response(400, {
@@ -69,54 +97,186 @@ export const handler = async (event) => {
       });
     }
 
-    if (password.length < 12) {
+    if (temporaryPassword.length < 12) {
       return response(400, {
         error: "Temporary passwords must contain at least 12 characters.",
       });
     }
 
-    if (!displayName || !role || !department) {
+    if (
+      !displayName ||
+      !position ||
+      !departmentId ||
+      !roleId
+    ) {
       return response(400, {
-        error: "Name, role, and department are required.",
+        error: "Full name, position, department, and system role are required.",
+      });
+    }
+
+    // Read department and role records.
+    const [departmentRows, roleRows, employeeRows] =
+      await Promise.all([
+        getSheetRows("'Departments'!A1:E"),
+        getSheetRows("'Roles'!A1:E"),
+        getSheetRows("'Employees'!A1:N"),
+      ]);
+
+    if (
+      !departmentRows.length ||
+      !roleRows.length ||
+      !employeeRows.length
+    ) {
+      return response(500, {
+        error: "Required worksheet headers could not be loaded.",
+      });
+    }
+
+    const departmentHeaders = departmentRows[0];
+    const roleHeaders = roleRows[0];
+    const employeeHeaders = employeeRows[0];
+
+    const department = departmentRows.slice(1).find(
+      (row) =>
+        getColumn(row, departmentHeaders, "DepartmentID") ===
+        departmentId
+    );
+
+    if (!department || !isActive(
+      getColumn(department, departmentHeaders, "IsActive")
+    )) {
+      return response(400, {
+        error: "The selected department does not exist or is inactive.",
+      });
+    }
+
+    const role = roleRows.slice(1).find(
+      (row) =>
+        getColumn(row, roleHeaders, "RoleID") === roleId
+    );
+
+    if (!role || !isActive(
+      getColumn(role, roleHeaders, "IsActive")
+    )) {
+      return response(400, {
+        error: "The selected system role does not exist or is inactive.",
+      });
+    }
+
+    const requiredEmployeeColumns = [
+      "EmployeeID",
+      "FirebaseUID",
+      "Username",
+      "FirstName",
+      "LastName",
+      "Email",
+      "DepartmentID",
+      "Position",
+      "RoleID",
+      "AccountStatus",
+      "MustChangePassword",
+      "CreatedAt",
+      "UpdatedAt",
+      "LastLogin",
+    ];
+
+    if (
+      !requiredEmployeeColumns.every((column) =>
+        employeeHeaders.includes(column)
+      )
+    ) {
+      return response(500, {
+        error: "The Employees worksheet is missing required columns.",
       });
     }
 
     const internalEmail =
       `${username}@login.royalpixel.invalid`;
 
-    // Create the Firebase employee account.
-    const user = await adminAuth.createUser({
+    const now = new Date().toISOString();
+    const nameParts = displayName.split(/\s+/);
+    const firstName = nameParts.shift() || "";
+    const lastName = nameParts.join(" ");
+
+    // Create Firebase account.
+    createdUser = await adminAuth.createUser({
       email: internalEmail,
-      password,
+      password: temporaryPassword,
       displayName,
       disabled: false,
     });
 
-    try {
-      // Set initial employee permissions and password-change requirement.
-      await adminAuth.setCustomUserClaims(user.uid, {
-        role,
+    // Set initial employee claims.
+    await adminAuth.setCustomUserClaims(createdUser.uid, {
+      role: getColumn(role, roleHeaders, "RoleName"),
+      roleId,
+      department: getColumn(
         department,
-        username,
-        mustChangePassword: true,
-      });
-    } catch (claimError) {
-      // Avoid leaving an account without its required permissions.
-      await adminAuth.deleteUser(user.uid);
-      throw claimError;
-    }
-
-    return response(201, {
-      message: "Employee account created successfully.",
-      uid: user.uid,
+        departmentHeaders,
+        "DepartmentName"
+      ),
+      departmentId,
       username,
-      displayName,
-      role,
-      department,
       mustChangePassword: true,
     });
+
+    // Build the employee row using the actual sheet header order.
+    const employeeRecord = {
+      EmployeeID: randomUUID(),
+      FirebaseUID: createdUser.uid,
+      Username: username,
+      FirstName: firstName,
+      LastName: lastName,
+      Email: "",
+      DepartmentID: departmentId,
+      Position: position,
+      RoleID: roleId,
+      AccountStatus: "Active",
+      MustChangePassword: "TRUE",
+      CreatedAt: now,
+      UpdatedAt: now,
+      LastLogin: "",
+    };
+
+    const employeeValues = employeeHeaders.map(
+      (column) => employeeRecord[column] ?? ""
+    );
+
+    // Save employee record to Google Sheets.
+    await appendSheetRow(
+      "'Employees'!A:N",
+      employeeValues
+    );
+
+    return response(201, {
+      success: true,
+      message: "Employee account created successfully.",
+      employee: {
+        employeeId: employeeRecord.EmployeeID,
+        uid: createdUser.uid,
+        username,
+        displayName,
+        position,
+        departmentId,
+        department: employeeRecord.DepartmentID,
+        roleId,
+        mustChangePassword: true,
+      },
+    });
   } catch (error) {
-    console.error("Employee account creation failed:", error);
+    console.error("Employee creation failed:", error);
+
+    // Roll back the Firebase account if creation was incomplete.
+    if (createdUser) {
+      try {
+        await adminAuth.deleteUser(createdUser.uid);
+      } catch (rollbackError) {
+        console.error(
+          "Employee account rollback failed:",
+          rollbackError
+        );
+      }
+    }
 
     if (error.code === "auth/email-already-exists") {
       return response(409, {

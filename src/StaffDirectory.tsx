@@ -5,125 +5,105 @@ import {
   Users,
   Building2,
   CalendarDays,
-  Trash2,
-  X,
   UserRound,
 } from "lucide-react";
+import { auth } from "./firebase";
 
 type StaffRecord = {
-  id: string;
-  [key: string]: string | number | boolean;
+  employeeId: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  position: string;
+  departmentId: string;
+  department: string;
+  roleId: string;
+  role: string;
+  accountStatus: string;
+  createdAt: string;
+  lastLogin: string;
 };
-
-type StaffTable = {
-  id: string;
-  name: string;
-  fields: { id: string; name: string; type: string }[];
-  records: StaffRecord[];
-};
-
-const STORAGE_KEY = "royal-pixel-central-database-v1";
 
 export default function StaffDirectory() {
   const [staff, setStaff] = useState<StaffRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("All Departments");
-  const [showAdd, setShowAdd] = useState(false);
+  const [departmentFilter, setDepartmentFilter] =
+    useState("All Departments");
 
-  const [fullName, setFullName] = useState("");
-  const [position, setPosition] = useState("");
- const [department, setDepartment] = useState("");
-const [availableDepartments, setAvailableDepartments] = useState<string[]>([]);
-  const [status, setStatus] = useState("Active");
-  const [startDate, setStartDate] = useState("");
+  useEffect(() => {
+    let cancelled = false;
 
-useEffect(() => {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    const tables: StaffTable[] = saved ? JSON.parse(saved) : [];
+    async function loadEmployees() {
+      try {
+        setLoaded(false);
+        setError("");
 
-    const staffTable = tables.find((table) => table.id === "staff");
-    const departmentTable = tables.find(
-      (table) => table.id === "departments"
-    );
+        const user = auth.currentUser;
 
-    setStaff(staffTable?.records ?? []);
+        if (!user) {
+          throw new Error("You must be signed in to view employees.");
+        }
 
-    const activeDepartments = (departmentTable?.records ?? [])
-      .filter((record) => record.active === true)
-      .map((record) => String(record.name ?? "").trim())
-      .filter(Boolean);
+        const token = await user.getIdToken();
 
-    setAvailableDepartments(activeDepartments);
+        const response = await fetch(
+          "/.netlify/functions/get-employees",
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
 
-    setDepartment((current) =>
-      activeDepartments.includes(current)
-        ? current
-        : activeDepartments[0] ?? ""
-    );
-  } catch {
-    setStaff([]);
-    setAvailableDepartments([]);
-  }
+        const data = await response.json();
 
-  setLoaded(true);
-}, []);
+        if (!response.ok) {
+          throw new Error(
+            data.error || "Unable to retrieve employee records."
+          );
+        }
 
-  function saveStaff(updatedStaff: StaffRecord[]) {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    const tables: StaffTable[] = saved ? JSON.parse(saved) : [];
-    const staffTable = tables.find((table) => table.id === "staff");
-
-    if (!staffTable) {
-      window.alert("The Staff Directory table could not be found.");
-      return;
+        if (!cancelled) {
+          setStaff(data.employees || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "An unexpected error occurred."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoaded(true);
+        }
+      }
     }
 
-    const updatedTables = tables.map((table) =>
-      table.id === "staff"
-        ? { ...table, records: updatedStaff }
-        : table
-    );
+    loadEmployees();
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedTables));
-    setStaff(updatedStaff);
-  }
-
-  function addStaff(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (!fullName.trim() || !position.trim()) return;
-
-    const newRecord: StaffRecord = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name: fullName.trim(),
-      position: position.trim(),
-      department,
-      status,
-      startDate,
+    return () => {
+      cancelled = true;
     };
-
-    saveStaff([...staff, newRecord]);
-
-    setFullName("");
-    setPosition("");
-   setDepartment(availableDepartments[0] ?? "");
-    setStatus("Active");
-    setStartDate("");
-    setShowAdd(false);
-  }
-
-  function deleteStaff(id: string) {
-    if (!window.confirm("Remove this staff member from the directory?")) return;
-    saveStaff(staff.filter((person) => person.id !== id));
-  }
+  }, []);
 
   const departments = useMemo(
     () => [
       "All Departments",
       ...Array.from(
-        new Set(staff.map((person) => String(person.department ?? "")).filter(Boolean))
+        new Set(
+          staff
+            .map((person) => person.department)
+            .filter(
+              (department) =>
+                department && department !== "Unassigned"
+            )
+        )
       ).sort(),
     ],
     [staff]
@@ -132,9 +112,11 @@ useEffect(() => {
   const filteredStaff = useMemo(() => {
     return staff.filter((person) => {
       const matchesSearch = [
-        person.name,
+        person.fullName,
+        person.username,
         person.position,
         person.department,
+        person.role,
       ]
         .join(" ")
         .toLowerCase()
@@ -149,10 +131,21 @@ useEffect(() => {
   }, [staff, search, departmentFilter]);
 
   const activeCount = staff.filter(
-    (person) => person.status === "Active"
+    (person) =>
+      String(person.accountStatus).toLowerCase() === "active"
   ).length;
 
-  if (!loaded) return null;
+  if (!loaded) {
+    return (
+      <div className="staff-directory">
+        <div className="staff-empty-state">
+          <Users size={25} />
+          <h3>Loading Staff Directory</h3>
+          <p>Retrieving personnel records...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="staff-directory">
@@ -165,7 +158,8 @@ useEffect(() => {
 
         <button
           className="primary-button"
-          onClick={() => setShowAdd(true)}
+          disabled
+          title="Employee creation will be enabled in the next step."
         >
           <Plus size={17} />
           Add Staff Member
@@ -204,7 +198,7 @@ useEffect(() => {
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by name, position, or department..."
+            placeholder="Search by name, username, position, or department..."
           />
         </div>
 
@@ -225,10 +219,26 @@ useEffect(() => {
         <span>{filteredStaff.length} staff members</span>
       </div>
 
-      {filteredStaff.length > 0 ? (
+      {error ? (
+        <div className="staff-empty-state">
+          <div className="staff-empty-icon">
+            <Users size={25} />
+          </div>
+          <h3>Unable to Load Staff</h3>
+          <p>{error}</p>
+          <button
+            className="primary-button"
+            onClick={() => window.location.reload()}
+          >
+            Retry
+          </button>
+        </div>
+      ) : filteredStaff.length > 0 ? (
         <div className="staff-card-grid">
           {filteredStaff.map((person) => {
-            const name = String(person.name ?? "Unnamed Staff Member");
+            const name =
+              person.fullName || "Unnamed Staff Member";
+
             const initials = name
               .split(" ")
               .filter(Boolean)
@@ -237,47 +247,55 @@ useEffect(() => {
               .join("")
               .toUpperCase();
 
+            const status = person.accountStatus || "Unspecified";
+
             return (
-              <div className="staff-profile-card" key={person.id}>
+              <div
+                className="staff-profile-card"
+                key={person.employeeId}
+              >
                 <div className="staff-profile-top">
-                  <div className="staff-avatar">{initials || "?"}</div>
+                  <div className="staff-avatar">
+                    {initials || "?"}
+                  </div>
 
                   <span
                     className={`staff-status ${
-                      String(person.status).toLowerCase().replace(/\s+/g, "-")
+                      status.toLowerCase().replace(/\s+/g, "-")
                     }`}
                   >
-                    {String(person.status || "Unspecified")}
+                    {status}
                   </span>
-
-                  <button
-                    className="staff-delete-button"
-                    title="Remove staff member"
-                    onClick={() => deleteStaff(person.id)}
-                  >
-                    <Trash2 size={16} />
-                  </button>
                 </div>
 
                 <div className="staff-profile-info">
                   <h3>{name}</h3>
-                  <p>{String(person.position || "No position assigned")}</p>
+                  <p>
+                    {person.position || "No position assigned"}
+                  </p>
                 </div>
 
                 <div className="staff-profile-details">
                   <div>
                     <Building2 size={15} />
                     <span>
-                      {String(person.department || "No department")}
+                      {person.department || "No department"}
+                    </span>
+                  </div>
+
+                  <div>
+                    <UserRound size={15} />
+                    <span>
+                      {person.role || "No system role"}
                     </span>
                   </div>
 
                   <div>
                     <CalendarDays size={15} />
                     <span>
-                      {person.startDate
-                        ? `Joined ${String(person.startDate)}`
-                        : "Start date not provided"}
+                      {person.createdAt
+                        ? `Added ${String(person.createdAt).split("T")[0]}`
+                        : "Date not provided"}
                     </span>
                   </div>
                 </div>
@@ -290,108 +308,18 @@ useEffect(() => {
           <div className="staff-empty-icon">
             <Users size={25} />
           </div>
-          <h3>{staff.length === 0 ? "No staff members yet" : "No matching staff found"}</h3>
+
+          <h3>
+            {staff.length === 0
+              ? "No staff members yet"
+              : "No matching staff found"}
+          </h3>
+
           <p>
             {staff.length === 0
-              ? "Add your first staff member to begin building your personnel directory."
+              ? "Employee records will appear here once they have been created."
               : "Try changing your search or department filter."}
           </p>
-          {staff.length === 0 && (
-            <button
-              className="primary-button"
-              onClick={() => setShowAdd(true)}
-            >
-              <Plus size={17} />
-              Add Staff Member
-            </button>
-          )}
-        </div>
-      )}
-
-      {showAdd && (
-        <div className="modal-backdrop">
-          <form className="create-modal" onSubmit={addStaff}>
-            <div className="modal-heading">
-              <div>
-                <h2>Add Staff Member</h2>
-                <p>Create a new personnel record.</p>
-              </div>
-
-              <button
-                type="button"
-                className="modal-close"
-                onClick={() => setShowAdd(false)}
-              >
-                <X size={19} />
-              </button>
-            </div>
-
-            <label>Full Name</label>
-            <input
-              value={fullName}
-              onChange={(event) => setFullName(event.target.value)}
-              placeholder="Enter full name"
-              required
-            />
-
-            <label>Position</label>
-            <input
-              value={position}
-              onChange={(event) => setPosition(event.target.value)}
-              placeholder="e.g. Department Supervisor"
-              required
-            />
-
-<label>Department</label>
-<select
-  value={department}
-  onChange={(event) => setDepartment(event.target.value)}
->
-  {availableDepartments.length > 0 ? (
-    availableDepartments.map((name) => (
-      <option key={name} value={name}>
-        {name}
-      </option>
-    ))
-  ) : (
-    <option value="">
-      No active departments available
-    </option>
-  )}
-</select>
-
-            <label>Status</label>
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-            >
-              <option>Active</option>
-              <option>On Leave</option>
-              <option>Inactive</option>
-            </select>
-
-            <label>Start Date</label>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(event) => setStartDate(event.target.value)}
-            />
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="cancel-button"
-                onClick={() => setShowAdd(false)}
-              >
-                Cancel
-              </button>
-
-              <button type="submit" className="primary-button">
-                <Plus size={16} />
-                Add Staff Member
-              </button>
-            </div>
-          </form>
         </div>
       )}
     </div>
