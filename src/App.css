@@ -2143,3 +2143,481 @@ button.department-status {
 button.department-status:hover {
   opacity: 0.7;
 }
+
+
+/* =====================================================
+   ROYAL PIXEL CENTRAL — OFFICIAL BRAND THEME
+   ===================================================== */
+
+:root {
+  --rp-gold: #D9A85B;
+  --rp-crimson: #B00024;
+  --rp-ivory: #F1EEE7;
+  --rp-black: #080606;
+
+  --rp-background: #080606;
+  --rp-surface: #171313;
+  --rp-surface-light: #211B1B;
+  --rp-border: #39302A;
+
+  --rp-text: #F1EEE7;
+  --rp-muted: #B8ADA5;
+  --rp-antique-gold: #D9A85B;
+  --rp-dark-crimson: #B00024;
+}
+
+/* Global foundation */
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: var(--rp-background) !important;
+  color: var(--rp-text);
+}
+
+body {
+  margin: 0;
+  color: var(--rp-text);
+}
+
+.app-shell,
+.main-area {
+  background: var(--rp-background) !important;
+  color: var(--rp-text);
+}
+
+/* Headers and navigation */
+
+.site-header,
+.sidebar {
+  background: var(--rp-black) !important;
+  color: var(--rp-ivory);
+  border-color: var(--rp-border) !important;
+}
+
+.top-navigation,
+.page-topbar,
+.topbar {
+  background: var(--rp-surface) !important;
+  color: var(--rp-ivory);
+  border-color: var(--rp-border) !important;
+}
+
+.brand-mark,
+.user-avatar {
+  background: var(--rp-crimson) !important;
+  color: var(--rp-ivory) !important;
+}
+
+.brand-copy strong,
+.header-profile .user-info strong {
+  color: var(--rp-ivory);
+}
+
+.brand-copy span,
+.workspace-label,
+.nav-heading,
+.top-nav-heading {
+  color: var(--rp-muted);
+}
+
+.nav-item,
+.top-nav-item {
+  color: var(--rp-muted);
+}
+
+.nav-item:hover,
+.top-nav-item:hover {
+  background: var(--rp-surface-light) !important;
+  color: var(--rp-gold) !important;
+}
+
+.nav-item.active,
+.top-nav-item.active {
+  background: rgba(217, 168, 91, 0.13) !important;
+  color: var(--rp-gold) !important;
+  border-color: var(--rp-gold);
+}
+
+.nav-dropdown {
+  background: var(--rp-surface) !important;
+  border-color: var(--rp-border) !important;
+}
+
+.nav-dropdown-item {
+  color: var(--rp-ivory);
+}
+
+.nav-dropdown-item:hover,
+.nav-dropdown-item.active {
+  background: var(--rp-surface-light) !important;
+  color: var(--rp-gold) !important;
+}
+
+.breadcrumb,
+.breadcrumb strong {
+  color: var(--rp-ivory);
+}
+
+/* Page headings and text */
+
+.welcome-row h1,
+.database-toolbar h2,
+.panel-heading h2,
+.getting-started h2,
+.placeholder-panel h2,
+.staff-results-heading h3,
+.departments-results-heading h2 {
+  color: var(--rp-ivory);
+}
+
+.welcome-row p,
+.database-toolbar p,
+.panel-heading p,
+.getting-started p,
+.placeholder-panel p {
+  color: var(--rp-muted);
+}
+
+.eyebrow,
+.text-button,
+.page-footer {
+  color: var(--rp-gold);
+}
+
+/* Buttons */
+
+.primary-button {
+  background: var(--rp-gold) !important;
+  color: var(--rp-black) !important;
+  border: 1px solid var(--rp-gold) !important;
+}
+
+.primary-button:hover {
+  background: #E7BC78 !important;
+  border-color: #E7BC78 !important;
+}
+
+.logout-button:hover {
+  color: var(--rp-gold);
+}
+
+/* Panels and cards */
+
+.panel,
+.stat-card,
+.database-summary-card,
+.database-table-card,
+.new-table-card,
+.staff-stat-card,
+.staff-profile-card,
+.staff-empty-state,
+.department-card,
+.empty-state,
+.getting-started,
+.placeholder-panel {
+  background: var(--rp-surface) !important;
+  color: var(--rp-ivory);
+  border-color: var(--rp-border) !important;
+}
+
+.stat-top,
+.stat-description,
+.database-summary-card span,
+.database-toolbar p,
+.staff-stat-card span,
+.staff-profile-info p,
+.staff-profile-details div,
+.staff-results-heading span,
+.department-stat span,
+.department-director,
+.department-card-footer > span,
+.department-card-footer strong,
+.empty-state span {
+  color: var(--rp-muted);
+}
+
+.stat-number,
+.database-summary-card strong,
+.staff-stat-card strong,
+.staff-profile-info h3,
+.department-card h3,
+.new-table-card strong {
+  color: var(--rp-ivory);
+}
+
+.stat-top svg,
+.database-summary-card > svg,
+.staff-stat-card > svg,
+.department-stat > svg,
+.department-icon {
+  color: var(--rp-gold);
+}
+
+.empty-icon,
+.getting-icon,
+.staff-empty-icon,
+.department-icon,
+.database-card-icon {
+  background: rgba(217, 168, 91, 0.12);
+  color: var(--rp-gold);
+}
+
+.quick-link {
+  color: var(--rp-muted);
+  border-color: var(--rp-border);
+}
+
+.quick-link:hover {
+  color: var(--rp-gold);
+}
+
+/* Search and form controls */
+
+input,
+select,
+textarea {
+  accent-color: var(--rp-gold);
+}
+
+.search-box,
+.staff-search,
+.table-search,
+.departments-search {
+  background: var(--rp-surface-light) !important;
+  border-color: var(--rp-border) !important;
+  color: var(--rp-ivory);
+}
+
+.search-box input,
+.staff-search input,
+.table-search input,
+.departments-search input {
+  color: var(--rp-ivory) !important;
+}
+
+.search-box input::placeholder,
+.staff-search input::placeholder,
+.table-search input::placeholder,
+.departments-search input::placeholder {
+  color: var(--rp-muted);
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  color-scheme: dark;
+}
+
+.create-modal,
+.modal-backdrop + .create-modal {
+  background: var(--rp-surface) !important;
+  color: var(--rp-ivory) !important;
+  border: 1px solid var(--rp-border);
+}
+
+.create-modal label,
+.modal-heading h2 {
+  color: var(--rp-ivory);
+}
+
+.create-modal input,
+.create-modal select,
+.create-modal textarea {
+  background: var(--rp-surface-light) !important;
+  color: var(--rp-ivory) !important;
+  border-color: var(--rp-border) !important;
+}
+
+.create-modal input:focus,
+.create-modal select:focus,
+.create-modal textarea:focus {
+  border-color: var(--rp-gold) !important;
+  outline: 1px solid var(--rp-gold);
+}
+
+.create-modal input::placeholder,
+.create-modal textarea::placeholder {
+  color: var(--rp-muted);
+}
+
+.cancel-button,
+.secondary-button,
+.add-record-bottom {
+  background: var(--rp-surface-light) !important;
+  color: var(--rp-ivory) !important;
+  border-color: var(--rp-border) !important;
+}
+
+.cancel-button:hover,
+.secondary-button:hover,
+.add-record-bottom:hover {
+  border-color: var(--rp-gold) !important;
+  color: var(--rp-gold) !important;
+}
+
+/* User management modal */
+
+.staff-directory-toolbar p {
+  color: var(--rp-muted);
+}
+
+.staff-directory .staff-stat-card {
+  background: var(--rp-surface);
+  color: var(--rp-ivory);
+}
+
+.staff-directory-filters input {
+  color: var(--rp-ivory);
+}
+
+.staff-directory-filters input::placeholder {
+  color: var(--rp-muted);
+}
+
+/* User and department status indicators */
+
+.staff-status.active,
+.department-status.active {
+  background: rgba(77, 167, 123, 0.15);
+  color: #70C895;
+}
+
+.staff-status.inactive,
+.department-status.inactive {
+  background: rgba(176, 0, 36, 0.18);
+  color: #F08A9B;
+}
+
+.staff-status.on-leave {
+  background: rgba(217, 168, 91, 0.15);
+  color: var(--rp-gold);
+}
+
+/* Database tables */
+
+.data-grid-wrap {
+  background: var(--rp-surface);
+  border-color: var(--rp-border);
+}
+
+.data-grid th {
+  background: var(--rp-surface-light);
+  color: var(--rp-gold);
+  border-color: var(--rp-border);
+}
+
+.data-grid td {
+  color: var(--rp-ivory);
+  border-color: var(--rp-border);
+}
+
+.data-grid tbody tr:hover {
+  background: var(--rp-surface-light);
+}
+
+.database-cell-input {
+  color: var(--rp-ivory);
+}
+
+.database-cell-input:focus {
+  background: var(--rp-surface-light);
+  border-color: var(--rp-gold);
+}
+
+.database-checkbox {
+  accent-color: var(--rp-gold);
+}
+
+/* Department cards */
+
+.department-card-footer,
+.staff-profile-details {
+  border-color: var(--rp-border);
+}
+
+.department-delete,
+.staff-delete-button {
+  color: #E28B98;
+}
+
+.department-delete:hover,
+.staff-delete-button:hover {
+  color: var(--rp-crimson);
+}
+
+/* General borders and focus states */
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--rp-gold);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--rp-gold);
+  color: var(--rp-black);
+}
+
+
+/* ROYAL PIXEL - HEADER DROPDOWN FIX */
+
+.nav-dropdown {
+  background: #171313 !important;
+  border: 1px solid #39302A !important;
+  border-radius: 9px !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55) !important;
+  padding: 7px !important;
+}
+
+.nav-dropdown-item {
+  background: transparent !important;
+  color: #F1EEE7 !important;
+  border: none !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.nav-dropdown-item:hover,
+.nav-dropdown-item.active {
+  background: rgba(217, 168, 91, 0.13) !important;
+  color: #D9A85B !important;
+}
+
+/* Remove unwanted gray backgrounds from dropdown containers */
+
+.top-nav-group,
+.top-nav-groups,
+.top-navigation {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.top-nav-heading {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #F1EEE7 !important;
+}
+
+.top-nav-heading:hover,
+.top-nav-heading.open {
+  color: #D9A85B !important;
+  opacity: 1;
+}
+
+
+.application-status-pending {
+  background: rgba(234, 179, 8, 0.16);
+  color: #eab308;
+  border: 1px solid rgba(234, 179, 8, 0.35);
+}
+
+.application-status-review-requested {
+  background: rgba(249, 115, 22, 0.16);
+  color: #f97316;
+  border: 1px solid rgba(249, 115, 22, 0.4);
+}

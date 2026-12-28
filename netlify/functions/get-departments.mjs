@@ -1,0 +1,180 @@
+
+import { adminAuth } from "./utils/firebase-admin.mjs";
+import { getSheetRows } from "./utils/google-sheets.mjs";
+
+const headers = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Content-Type": "application/json",
+};
+
+function jsonResponse(statusCode, data) {
+  return {
+    statusCode,
+    headers,
+    body: JSON.stringify(data),
+  };
+}
+
+function rowsToObjects(rows) {
+  if (!rows || rows.length < 2) return [];
+
+  const columns = rows[0];
+
+  return rows.slice(1).map((row) => {
+    const record = {};
+
+    columns.forEach((column, index) => {
+      record[String(column).trim()] = row[index] ?? "";
+    });
+
+    return record;
+  });
+}
+
+function normalize(value) {
+  return String(value ?? "").trim();
+}
+
+function isActive(status) {
+  return ["active", "true", "yes", "1"].includes(
+    normalize(status).toLowerCase()
+  );
+}
+
+export const handler = async (event) => {
+  if (event.httpMethod === "OPTIONS") {
+    return {
+      statusCode: 204,
+      headers,
+      body: "",
+    };
+  }
+
+  if (event.httpMethod !== "GET") {
+    return jsonResponse(405, {
+      error: "Method not allowed.",
+    });
+  }
+
+  try {
+    const authorization =
+      event.headers?.authorization ||
+      event.headers?.Authorization ||
+      "";
+
+    const token = authorization.startsWith("Bearer ")
+      ? authorization.slice(7)
+      : "";
+
+    if (!token) {
+      return jsonResponse(401, {
+        error: "Authentication required.",
+      });
+    }
+
+    const decodedToken = await adminAuth.verifyIdToken(token, true);
+
+    const [departmentRows, employeeRows] = await Promise.all([
+      getSheetRows("'Departments'!A1:E"),
+      getSheetRows("'Employees'!A1:O"),
+    ]);
+
+    if (!departmentRows.length || !employeeRows.length) {
+      return jsonResponse(500, {
+        error: "Department or employee worksheet headers could not be loaded.",
+      });
+    }
+
+    const departments = rowsToObjects(departmentRows);
+    const employees = rowsToObjects(employeeRows);
+
+    const matchingEmployees = employees.filter(
+      (employee) =>
+        normalize(employee.FirebaseUID) === decodedToken.uid
+    );
+
+    if (matchingEmployees.length !== 1) {
+      return jsonResponse(403, {
+        error: "Your account could not be matched to an employee record.",
+      });
+    }
+
+    const requestingEmployee = matchingEmployees[0];
+
+    if (!isActive(requestingEmployee.AccountStatus)) {
+      return jsonResponse(403, {
+        error: "Your employee account is not active.",
+      });
+    }
+
+    const activeEmployees = employees.filter(
+      (employee) => isActive(employee.AccountStatus)
+    );
+
+    const departmentDirectory = departments.map((department) => {
+      const departmentId = normalize(department.DepartmentID);
+
+      const departmentEmployees = activeEmployees
+        .filter(
+          (employee) =>
+            normalize(employee.DepartmentID) === departmentId
+        )
+        .map((employee) => ({
+          employeeId: normalize(employee.EmployeeID),
+          firstName: normalize(employee.FirstName),
+          lastName: normalize(employee.LastName),
+          fullName: [
+            normalize(employee.FirstName),
+            normalize(employee.LastName),
+          ]
+            .filter(Boolean)
+            .join(" "),
+          position: normalize(employee.Position),
+        }));
+
+      const directors = departmentEmployees.filter(
+        (employee) =>
+          employee.position.toLowerCase() === "director"
+      );
+
+      const director = directors[0] || null;
+
+      const members = departmentEmployees.filter(
+        (employee) => employee.employeeId !== director?.employeeId
+      );
+
+      return {
+        departmentId,
+        departmentName: normalize(department.DepartmentName),
+        description: normalize(department.Description),
+        isActive: isActive(department.IsActive),
+        director,
+        members,
+        memberCount: members.length,
+      };
+    });
+
+    return jsonResponse(200, {
+      success: true,
+      departments: departmentDirectory,
+    });
+  } catch (error) {
+    console.error("Get departments error:", error);
+
+    if (
+      error.code === "auth/id-token-expired" ||
+      error.code === "auth/invalid-id-token" ||
+      error.code === "auth/id-token-revoked"
+    ) {
+      return jsonResponse(401, {
+        error: "Your session is invalid or expired. Please sign in again.",
+      });
+    }
+
+    return jsonResponse(500, {
+      error: "Unable to retrieve department records.",
+    });
+  }
+};

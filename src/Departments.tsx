@@ -1,162 +1,350 @@
 
 import { useEffect, useState } from "react";
 import {
+  ArrowLeft,
   Building2,
-  Plus,
   Search,
-  Trash2,
-  X,
   Users,
   UserRound,
+  RefreshCw,
 } from "lucide-react";
+import { auth } from "./firebase";
 
-const STORAGE_KEY = "royal-pixel-central-database-v1";
+type DepartmentEmployee = {
+  employeeId: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  position: string;
+};
 
 type DepartmentRecord = {
-  id: string;
-  name?: string;
-  director?: string;
-  active?: boolean;
-  [key: string]: string | number | boolean | undefined;
+  departmentId: string;
+  departmentName: string;
+  description: string;
+  isActive: boolean;
+  director: DepartmentEmployee | null;
+  members: DepartmentEmployee[];
+  memberCount: number;
 };
 
-type StaffRecord = {
-  id: string;
-  name?: string;
-  department?: string;
+type DepartmentsResponse = {
+  success: boolean;
+  departments?: DepartmentRecord[];
+  error?: string;
 };
-
-type TableData = {
-  id: string;
-  fields?: {
-    id: string;
-    name: string;
-    type: string;
-    options?: string[];
-  }[];
-  records?: DepartmentRecord[];
-};
-
-function readTables(): TableData[] {
-  try {
-    return JSON.parse(
-      localStorage.getItem(STORAGE_KEY) || "[]"
-    ) as TableData[];
-  } catch {
-    return [];
-  }
-}
 
 export default function Departments() {
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [staff, setStaff] = useState<StaffRecord[]>([]);
   const [search, setSearch] = useState("");
-  const [showModal, setShowModal] = useState(false);
-  const [name, setName] = useState("");
-  const [director, setDirector] = useState("");
-  const [active, setActive] = useState(true);
+  const [selectedDepartment, setSelectedDepartment] =
+    useState<DepartmentRecord | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    const tables = readTables();
+    let cancelled = false;
 
-    const departmentTable = tables.find(
-      (table) => table.id === "departments"
-    );
+    async function loadDepartments() {
+      setLoading(true);
+      setError("");
 
-    const staffTable = tables.find(
-      (table) => table.id === "staff"
-    );
+      try {
+        const user = auth.currentUser;
 
-    setDepartments(departmentTable?.records || []);
-    setStaff((staffTable?.records || []) as StaffRecord[]);
-  }, []);
+        if (!user) {
+          throw new Error("You must be signed in to view departments.");
+        }
 
-  function saveDepartments(updated: DepartmentRecord[]) {
-    const tables = readTables();
+        const token = await user.getIdToken();
 
-    const updatedTables = tables.map((table) =>
-      table.id === "departments"
-        ? { ...table, records: updated }
-        : table
-    );
+        const response = await fetch(
+          "/.netlify/functions/get-departments",
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+          }
+        );
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedTables));
-    setDepartments(updated);
-  }
+        const data =
+          (await response.json()) as DepartmentsResponse;
 
-  function addDepartment() {
-    if (!name.trim()) {
-      alert("Please enter a department name.");
-      return;
+        if (!response.ok || !data.success) {
+          throw new Error(
+            data.error || "Unable to retrieve departments."
+          );
+        }
+
+        if (!cancelled) {
+          setDepartments(data.departments || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to retrieve departments."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
 
-    const duplicate = departments.some(
-      (department) =>
-        department.name?.toLowerCase() === name.trim().toLowerCase()
-    );
+    void loadDepartments();
 
-    if (duplicate) {
-      alert("A department with that name already exists.");
-      return;
-    }
-
-    const newDepartment: DepartmentRecord = {
-      id: `department-${Date.now()}`,
-      name: name.trim(),
-      director: director.trim(),
-      active,
+    return () => {
+      cancelled = true;
     };
+  }, [reloadKey]);
 
-    saveDepartments([...departments, newDepartment]);
+  const filteredDepartments = departments.filter((department) => {
+    const searchText = [
+      department.departmentName,
+      department.description,
+      department.director?.fullName || "",
+    ]
+      .join(" ")
+      .toLowerCase();
 
-    setName("");
-    setDirector("");
-    setActive(true);
-    setShowModal(false);
-  }
-function toggleDepartmentStatus(id: string) {
-  const updated = departments.map((department) =>
-    department.id === id
-      ? { ...department, active: !department.active }
-      : department
-  );
-
-  saveDepartments(updated);
-}
-  function deleteDepartment(id: string) {
-    const department = departments.find((item) => item.id === id);
-
-    if (!department) return;
-
-    const confirmed = window.confirm(
-      `Are you sure you want to delete ${department.name}?`
-    );
-
-    if (!confirmed) return;
-
-    saveDepartments(
-      departments.filter((item) => item.id !== id)
-    );
-  }
-
-  const filteredDepartments = departments.filter((department) =>
-    `${department.name || ""} ${department.director || ""}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
-  );
+    return searchText.includes(search.toLowerCase());
+  });
 
   const activeCount = departments.filter(
-    (department) => department.active === true
+    (department) => department.isActive
   ).length;
 
   const inactiveCount = departments.length - activeCount;
 
-  function getMemberCount(departmentName: string) {
-    return staff.filter(
-      (person) =>
-        person.department?.toLowerCase() ===
-        departmentName.toLowerCase()
-    ).length;
+  function openDepartment(department: DepartmentRecord) {
+    setSelectedDepartment(department);
+  }
+
+  function returnToOverview() {
+    setSelectedDepartment(null);
+  }
+
+  if (selectedDepartment) {
+    return (
+      <div className="departments-page">
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={returnToOverview}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
+            marginBottom: "22px",
+          }}
+        >
+          <ArrowLeft size={17} />
+          Back to Departments
+        </button>
+
+        <div
+          className="department-card"
+          style={{
+            maxWidth: "850px",
+            width: "100%",
+            margin: "0 auto",
+            padding: "28px",
+            cursor: "default",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "16px",
+              flexWrap: "wrap",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "14px",
+              }}
+            >
+              <div className="department-icon">
+                <Building2 size={25} />
+              </div>
+
+              <div>
+                <h2 style={{ margin: 0 }}>
+                  {selectedDepartment.departmentName}
+                </h2>
+                <span style={{ fontSize: "13px", opacity: 0.7 }}>
+                  Department Profile
+                </span>
+              </div>
+            </div>
+
+            <span
+              className={`department-status ${
+                selectedDepartment.isActive ? "active" : "inactive"
+              }`}
+            >
+              {selectedDepartment.isActive ? "Active" : "Inactive"}
+            </span>
+          </div>
+
+          {selectedDepartment.description && (
+            <p
+              style={{
+                marginTop: "22px",
+                lineHeight: 1.6,
+              }}
+            >
+              {selectedDepartment.description}
+            </p>
+          )}
+
+          <div
+            style={{
+              borderTop: "1px solid var(--border-color, #333)",
+              marginTop: "24px",
+              paddingTop: "22px",
+            }}
+          >
+            <h3
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "9px",
+                marginTop: 0,
+              }}
+            >
+              <UserRound size={19} />
+              Department Director
+            </h3>
+
+            {selectedDepartment.director ? (
+              <div
+                style={{
+                  padding: "14px",
+                  borderRadius: "10px",
+                  background: "var(--surface-secondary, rgba(128,128,128,0.08))",
+                }}
+              >
+                <strong>
+                  {selectedDepartment.director.fullName ||
+                    "Unnamed Employee"}
+                </strong>
+                <p style={{ margin: "5px 0 0", opacity: 0.7 }}>
+                  {selectedDepartment.director.position}
+                </p>
+              </div>
+            ) : (
+              <p style={{ opacity: 0.7 }}>
+                No Director Assigned
+              </p>
+            )}
+          </div>
+
+          <div
+            style={{
+              borderTop: "1px solid var(--border-color, #333)",
+              marginTop: "24px",
+              paddingTop: "22px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                marginBottom: "16px",
+              }}
+            >
+              <h3
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "9px",
+                  margin: 0,
+                }}
+              >
+                <Users size={19} />
+                Department Members
+              </h3>
+
+              <span style={{ opacity: 0.7, fontSize: "13px" }}>
+                {selectedDepartment.memberCount} Members
+              </span>
+            </div>
+
+            {selectedDepartment.members.length > 0 ? (
+              <div
+                style={{
+                  display: "grid",
+                  gap: "10px",
+                }}
+              >
+                {selectedDepartment.members.map((member) => (
+                  <div
+                    key={member.employeeId}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "12px",
+                      padding: "13px",
+                      borderRadius: "10px",
+                      background:
+                        "var(--surface-secondary, rgba(128,128,128,0.08))",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "12px",
+                      }}
+                    >
+                      <UserRound size={19} />
+
+                      <div>
+                        <strong>
+                          {member.fullName || "Unnamed Employee"}
+                        </strong>
+                        <p
+                          style={{
+                            margin: "4px 0 0",
+                            fontSize: "13px",
+                            opacity: 0.7,
+                          }}
+                        >
+                          {member.position || "No Position Assigned"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="department-empty-state">
+                <Users size={26} />
+                <strong>No Department Members</strong>
+                <span>
+                  There are currently no other active employees
+                  assigned to this department.
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -187,14 +375,6 @@ function toggleDepartmentStatus(id: string) {
             </div>
           </div>
         </div>
-
-        <button
-          className="primary-button"
-          onClick={() => setShowModal(true)}
-        >
-          <Plus size={17} />
-          Add Department
-        </button>
       </div>
 
       <div className="departments-search">
@@ -210,54 +390,88 @@ function toggleDepartmentStatus(id: string) {
       <div className="departments-results-heading">
         <div>
           <h2>Organization Departments</h2>
-          <p>Manage your company's departments and leadership.</p>
+          <p>
+            Explore your company's departments, leadership, and members.
+          </p>
         </div>
+
         <span>{filteredDepartments.length} departments</span>
       </div>
 
-      {filteredDepartments.length > 0 ? (
+      {loading ? (
+        <div className="department-empty-state">
+          <RefreshCw size={26} />
+          <strong>Loading Departments</strong>
+          <span>Retrieving department information from Google Sheets.</span>
+        </div>
+      ) : error ? (
+        <div className="department-empty-state">
+          <Building2 size={30} />
+          <strong>Unable to Load Departments</strong>
+          <span>{error}</span>
+
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => setReloadKey((value) => value + 1)}
+            style={{ marginTop: "12px" }}
+          >
+            <RefreshCw size={16} />
+            Try Again
+          </button>
+        </div>
+      ) : filteredDepartments.length > 0 ? (
         <div className="department-card-grid">
           {filteredDepartments.map((department) => (
-            <div className="department-card" key={department.id}>
+            <div
+              className="department-card"
+              key={department.departmentId}
+              role="button"
+              tabIndex={0}
+              onClick={() => openDepartment(department)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  openDepartment(department);
+                }
+              }}
+              style={{ cursor: "pointer" }}
+            >
               <div className="department-card-top">
                 <div className="department-icon">
                   <Building2 size={22} />
                 </div>
 
-<button
-  type="button"
-  className={`department-status ${
-    department.active ? "active" : "inactive"
-  }`}
-  onClick={() => toggleDepartmentStatus(department.id)}
-  title="Click to change department status"
->
-  {department.active ? "Active" : "Inactive"}
-</button>
+                <span
+                  className={`department-status ${
+                    department.isActive ? "active" : "inactive"
+                  }`}
+                >
+                  {department.isActive ? "Active" : "Inactive"}
+                </span>
               </div>
 
-              <h3>{department.name || "Unnamed Department"}</h3>
+              <h3>
+                {department.departmentName || "Unnamed Department"}
+              </h3>
 
               <div className="department-director">
                 <UserRound size={15} />
                 <span>
-                  {department.director || "No director assigned"}
+                  {department.director?.fullName ||
+                    "No Director Assigned"}
                 </span>
               </div>
 
               <div className="department-card-footer">
                 <span>
                   <Users size={15} />
-                  {getMemberCount(department.name || "")} Members
+                  {department.memberCount} Members
                 </span>
 
-                <button
-                  className="department-delete"
-                  title="Delete department"
-                  onClick={() => deleteDepartment(department.id)}
-                >
-                  <Trash2 size={16} />
-                </button>
+                <span style={{ fontSize: "13px", opacity: 0.7 }}>
+                  View Department →
+                </span>
               </div>
             </div>
           ))}
@@ -266,84 +480,13 @@ function toggleDepartmentStatus(id: string) {
         <div className="department-empty-state">
           <Building2 size={30} />
           <strong>
-            {search ? "No departments found" : "No departments yet"}
+            {search ? "No Departments Found" : "No Departments Yet"}
           </strong>
           <span>
             {search
               ? "Try a different search."
-              : "Create your first department to get started."}
+              : "No department records were found in Google Sheets."}
           </span>
-        </div>
-      )}
-
-      {showModal && (
-        <div
-          className="modal-backdrop"
-          onClick={() => setShowModal(false)}
-        >
-          <div
-            className="create-modal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="modal-heading">
-              <div>
-                <h2>Create Department</h2>
-                <p>Add a new department to your organization.</p>
-              </div>
-
-              <button
-                className="icon-button"
-                onClick={() => setShowModal(false)}
-              >
-                <X size={19} />
-              </button>
-            </div>
-
-            <div className="modal-field">
-              <label>Department Name</label>
-              <input
-                autoFocus
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="e.g. Human Resources"
-              />
-            </div>
-
-            <div className="modal-field">
-              <label>Department Director</label>
-              <input
-                value={director}
-                onChange={(event) => setDirector(event.target.value)}
-                placeholder="Enter director's name"
-              />
-            </div>
-
-            <label className="department-active-toggle">
-              <input
-                type="checkbox"
-                checked={active}
-                onChange={(event) => setActive(event.target.checked)}
-              />
-              Department is active
-            </label>
-
-            <div className="modal-actions">
-              <button
-                className="secondary-button"
-                onClick={() => setShowModal(false)}
-              >
-                Cancel
-              </button>
-
-              <button
-                className="primary-button"
-                onClick={addDepartment}
-              >
-                <Plus size={16} />
-                Create Department
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>

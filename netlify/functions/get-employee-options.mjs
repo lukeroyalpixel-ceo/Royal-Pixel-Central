@@ -3,8 +3,16 @@ import { adminAuth } from "./utils/firebase-admin.mjs";
 import { getSheetRows } from "./utils/google-sheets.mjs";
 
 const headers = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Content-Type": "application/json",
 };
+
+const AUTHORIZED_DEPARTMENTS = new Set([
+  "Executive_Office",
+  "Human_Resources",
+]);
 
 function response(statusCode, data) {
   return {
@@ -14,10 +22,30 @@ function response(statusCode, data) {
   };
 }
 
+function normalize(value) {
+  return String(value ?? "").trim();
+}
+
 function isActive(value) {
   return ["true", "yes", "1", "active"].includes(
-    String(value ?? "").trim().toLowerCase()
+    normalize(value).toLowerCase()
   );
+}
+
+function rowsToObjects(rows) {
+  if (!rows || rows.length < 2) return [];
+
+  const columnHeaders = rows[0];
+
+  return rows.slice(1).map((row) => {
+    const record = {};
+
+    columnHeaders.forEach((column, index) => {
+      record[normalize(column)] = row[index] ?? "";
+    });
+
+    return record;
+  });
 }
 
 export const handler = async (event) => {
@@ -53,67 +81,108 @@ export const handler = async (event) => {
 
     const decodedToken = await adminAuth.verifyIdToken(token, true);
 
-    if (decodedToken.role !== "Administrator") {
-      return response(403, {
-        error: "Administrator access required.",
-      });
-    }
-
-    const [departmentRows, roleRows] = await Promise.all([
-      getSheetRows("'Departments'!A1:E"),
-      getSheetRows("'Roles'!A1:E"),
-    ]);
-
-    if (!departmentRows.length || !roleRows.length) {
-      return response(500, {
-        error: "Department or role worksheet headers are missing.",
-      });
-    }
-
-    const departmentHeaders = departmentRows[0];
-    const roleHeaders = roleRows[0];
-
-    const departmentIndex = {
-      id: departmentHeaders.indexOf("DepartmentID"),
-      name: departmentHeaders.indexOf("DepartmentName"),
-      active: departmentHeaders.indexOf("IsActive"),
-    };
-
-    const roleIndex = {
-      id: roleHeaders.indexOf("RoleID"),
-      name: roleHeaders.indexOf("RoleName"),
-      active: roleHeaders.indexOf("IsActive"),
-    };
+    // Load current employee, department, and role records.
+    const [employeeRows, departmentRows, roleRows] =
+      await Promise.all([
+        getSheetRows("'Employees'!A1:O"),
+        getSheetRows("'Departments'!A1:E"),
+        getSheetRows("'Roles'!A1:E"),
+      ]);
 
     if (
-      Object.values(departmentIndex).some((index) => index === -1) ||
-      Object.values(roleIndex).some((index) => index === -1)
+      !employeeRows.length ||
+      !departmentRows.length ||
+      !roleRows.length
     ) {
       return response(500, {
-        error: "Department or role worksheet columns are incorrect.",
+        error: "Required employee, department, or role worksheets are missing.",
       });
     }
 
-    const departments = departmentRows.slice(1)
-      .filter((row) => isActive(row[departmentIndex.active]))
-      .map((row) => ({
-        id: String(row[departmentIndex.id] ?? "").trim(),
-        name: String(row[departmentIndex.name] ?? "").trim(),
-      }))
-      .filter((item) => item.id && item.name);
+    const employees = rowsToObjects(employeeRows);
+    const departments = rowsToObjects(departmentRows);
+    const roles = rowsToObjects(roleRows);
 
-    const roles = roleRows.slice(1)
-      .filter((row) => isActive(row[roleIndex.active]))
-      .map((row) => ({
-        id: String(row[roleIndex.id] ?? "").trim(),
-        name: String(row[roleIndex.name] ?? "").trim(),
+    // Verify the authenticated employee against the current database.
+    const matchingEmployees = employees.filter(
+      (employee) =>
+        normalize(employee.FirebaseUID) === decodedToken.uid
+    );
+
+    if (matchingEmployees.length !== 1) {
+      return response(403, {
+        error: "Your account could not be uniquely matched to an employee record.",
+      });
+    }
+
+    const requestingEmployee = matchingEmployees[0];
+
+    if (!isActive(requestingEmployee.AccountStatus)) {
+      return response(403, {
+        error: "Your employee account is not active.",
+      });
+    }
+
+    // Determine Administrator status from the current Roles worksheet.
+    const roleMap = new Map(
+      roles.map((role) => [
+        normalize(role.RoleID),
+        normalize(role.RoleName),
+      ])
+    );
+
+    const currentRole = roleMap.get(
+      normalize(requestingEmployee.RoleID)
+    ) || "";
+
+    const isAdministrator =
+      currentRole.toLowerCase() === "administrator";
+
+    const isAuthorizedDepartment = AUTHORIZED_DEPARTMENTS.has(
+      normalize(requestingEmployee.DepartmentID)
+    );
+
+    const hasAccess =
+      isAdministrator || isAuthorizedDepartment;
+
+    if (!hasAccess) {
+      return response(403, {
+        error: "Executive Office or Human Resources access required.",
+      });
+    }
+
+    // Return active departments.
+    const activeDepartments = departments
+      .filter((department) => isActive(department.IsActive))
+      .map((department) => ({
+        id: normalize(department.DepartmentID),
+        name: normalize(department.DepartmentName),
       }))
-      .filter((item) => item.id && item.name);
+      .filter((department) => department.id && department.name);
+
+    // Return active roles.
+    // Only Administrators may see or assign the Administrator role.
+    const activeRoles = roles
+      .filter((role) => isActive(role.IsActive))
+      .filter((role) => {
+        const roleName = normalize(role.RoleName).toLowerCase();
+
+        return isAdministrator || roleName !== "administrator";
+      })
+      .map((role) => ({
+        id: normalize(role.RoleID),
+        name: normalize(role.RoleName),
+      }))
+      .filter((role) => role.id && role.name);
 
     return response(200, {
       success: true,
-      departments,
-      roles,
+      departments: activeDepartments,
+      roles: activeRoles,
+      permissions: {
+        canManageEmployees: true,
+        isAdministrator,
+      },
     });
   } catch (error) {
     console.error("Employee options retrieval failed:", error);

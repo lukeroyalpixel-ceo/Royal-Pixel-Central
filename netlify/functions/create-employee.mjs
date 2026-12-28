@@ -1,5 +1,5 @@
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { adminAuth } from "./utils/firebase-admin.mjs";
 import {
   getSheetRows,
@@ -8,7 +8,15 @@ import {
 
 const headers = {
   "Content-Type": "application/json",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+
+const AUTHORIZED_DEPARTMENTS = new Set([
+  "Executive_Office",
+  "Human_Resources",
+]);
 
 function response(statusCode, data) {
   return {
@@ -26,7 +34,14 @@ function isActive(value) {
 
 function getColumn(row, headerRow, name) {
   const index = headerRow.indexOf(name);
-  return index === -1 ? "" : String(row[index] ?? "").trim();
+
+  return index === -1
+    ? ""
+    : String(row[index] ?? "").trim();
+}
+
+function generateTemporaryPassword() {
+  return `Rp!${randomBytes(24).toString("base64url")}`;
 }
 
 export const handler = async (event) => {
@@ -39,10 +54,13 @@ export const handler = async (event) => {
   }
 
   if (event.httpMethod !== "POST") {
-    return response(405, { error: "Method not allowed." });
+    return response(405, {
+      error: "Method not allowed.",
+    });
   }
 
   let createdUser = null;
+  let employeeRecordSaved = false;
 
   try {
     const authorization =
@@ -62,59 +80,9 @@ export const handler = async (event) => {
 
     const decodedToken = await adminAuth.verifyIdToken(token, true);
 
-    if (decodedToken.role !== "Administrator") {
-      return response(403, {
-        error: "Administrator access required.",
-      });
-    }
+    const isAdministrator =
+      decodedToken.role === "Administrator";
 
-    let body;
-
-    try {
-      body = JSON.parse(event.body || "{}");
-    } catch {
-      return response(400, {
-        error: "Invalid request body.",
-      });
-    }
-
-    const username = String(body.username || "")
-      .trim()
-      .toLowerCase();
-
-    const temporaryPassword = String(
-      body.temporaryPassword || ""
-    );
-
-    const displayName = String(body.displayName || "").trim();
-    const position = String(body.position || "").trim();
-    const departmentId = String(body.departmentId || "").trim();
-    const roleId = String(body.roleId || "").trim();
-
-    if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
-      return response(400, {
-        error: "Username must be 3–32 characters and use only letters, numbers, periods, underscores, or hyphens.",
-      });
-    }
-
-    if (temporaryPassword.length < 12) {
-      return response(400, {
-        error: "Temporary passwords must contain at least 12 characters.",
-      });
-    }
-
-    if (
-      !displayName ||
-      !position ||
-      !departmentId ||
-      !roleId
-    ) {
-      return response(400, {
-        error: "Full name, position, department, and system role are required.",
-      });
-    }
-
-    // Read department and role records.
     const [departmentRows, roleRows, employeeRows] =
       await Promise.all([
         getSheetRows("'Departments'!A1:E"),
@@ -135,33 +103,6 @@ export const handler = async (event) => {
     const departmentHeaders = departmentRows[0];
     const roleHeaders = roleRows[0];
     const employeeHeaders = employeeRows[0];
-
-    const department = departmentRows.slice(1).find(
-      (row) =>
-        getColumn(row, departmentHeaders, "DepartmentID") ===
-        departmentId
-    );
-
-    if (!department || !isActive(
-      getColumn(department, departmentHeaders, "IsActive")
-    )) {
-      return response(400, {
-        error: "The selected department does not exist or is inactive.",
-      });
-    }
-
-    const role = roleRows.slice(1).find(
-      (row) =>
-        getColumn(row, roleHeaders, "RoleID") === roleId
-    );
-
-    if (!role || !isActive(
-      getColumn(role, roleHeaders, "IsActive")
-    )) {
-      return response(400, {
-        error: "The selected system role does not exist or is inactive.",
-      });
-    }
 
     const requiredEmployeeColumns = [
       "EmployeeID",
@@ -190,15 +131,155 @@ export const handler = async (event) => {
       });
     }
 
+    // Administrators always have access.
+    // Other users must be active Executive Office or HR employees.
+    let hasAccess = isAdministrator;
+
+    if (!hasAccess) {
+      const requestingEmployee = employeeRows.slice(1).find(
+        (row) =>
+          getColumn(row, employeeHeaders, "FirebaseUID") ===
+          decodedToken.uid
+      );
+
+      if (
+        requestingEmployee &&
+        isActive(
+          getColumn(
+            requestingEmployee,
+            employeeHeaders,
+            "AccountStatus"
+          )
+        ) &&
+        AUTHORIZED_DEPARTMENTS.has(
+          getColumn(
+            requestingEmployee,
+            employeeHeaders,
+            "DepartmentID"
+          )
+        )
+      ) {
+        hasAccess = true;
+      }
+    }
+
+    if (!hasAccess) {
+      return response(403, {
+        error: "Executive Office or Human Resources access required.",
+      });
+    }
+
+    let body;
+
+    try {
+      body = JSON.parse(event.body || "{}");
+    } catch {
+      return response(400, {
+        error: "Invalid request body.",
+      });
+    }
+
+    const username = String(body.username || "")
+      .trim()
+      .toLowerCase();
+
+    const displayName = String(body.displayName || "").trim();
+    const position = String(body.position || "").trim();
+    const departmentId = String(body.departmentId || "").trim();
+    const roleId = String(body.roleId || "").trim();
+
+    if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+      return response(400, {
+        error: "Username must be 3–32 characters and use only letters, numbers, periods, underscores, or hyphens.",
+      });
+    }
+
+    if (
+      !displayName ||
+      !position ||
+      !departmentId ||
+      !roleId
+    ) {
+      return response(400, {
+        error: "Full name, position, department, and system role are required.",
+      });
+    }
+
+    // Prevent duplicate usernames in the Employees worksheet.
+    const usernameExists = employeeRows.slice(1).some(
+      (row) =>
+        getColumn(row, employeeHeaders, "Username").toLowerCase() ===
+        username
+    );
+
+    if (usernameExists) {
+      return response(409, {
+        error: "That username is already in use.",
+      });
+    }
+
+    // Validate the selected department.
+    const department = departmentRows.slice(1).find(
+      (row) =>
+        getColumn(row, departmentHeaders, "DepartmentID") ===
+        departmentId
+    );
+
+    if (
+      !department ||
+      !isActive(
+        getColumn(department, departmentHeaders, "IsActive")
+      )
+    ) {
+      return response(400, {
+        error: "The selected department does not exist or is inactive.",
+      });
+    }
+
+    // Validate the selected system role.
+    const role = roleRows.slice(1).find(
+      (row) =>
+        getColumn(row, roleHeaders, "RoleID") === roleId
+    );
+
+    if (
+      !role ||
+      !isActive(getColumn(role, roleHeaders, "IsActive"))
+    ) {
+      return response(400, {
+        error: "The selected system role does not exist or is inactive.",
+      });
+    }
+
+    const roleName = getColumn(role, roleHeaders, "RoleName");
+
+    // Only an existing Administrator can grant Administrator access.
+    if (
+      roleName.toLowerCase() === "administrator" &&
+      !isAdministrator
+    ) {
+      return response(403, {
+        error: "Only an existing Administrator can assign the Administrator role.",
+      });
+    }
+
+    const departmentName = getColumn(
+      department,
+      departmentHeaders,
+      "DepartmentName"
+    );
+
     const internalEmail =
       `${username}@login.royalpixel.invalid`;
+
+    const temporaryPassword = generateTemporaryPassword();
 
     const now = new Date().toISOString();
     const nameParts = displayName.split(/\s+/);
     const firstName = nameParts.shift() || "";
     const lastName = nameParts.join(" ");
 
-    // Create Firebase account.
+    // Create the Firebase Authentication account.
     createdUser = await adminAuth.createUser({
       email: internalEmail,
       password: temporaryPassword,
@@ -206,21 +287,23 @@ export const handler = async (event) => {
       disabled: false,
     });
 
-    // Set initial employee claims.
+    // Record the time after account creation.
+    // Firebase must record a newer password update before
+    // the mandatory password-change flag can be cleared.
+    const mustChangePasswordAt = Date.now();
+
+    // Set the employee's initial Firebase custom claims.
     await adminAuth.setCustomUserClaims(createdUser.uid, {
-      role: getColumn(role, roleHeaders, "RoleName"),
+      role: roleName,
       roleId,
-      department: getColumn(
-        department,
-        departmentHeaders,
-        "DepartmentName"
-      ),
+      department: departmentName,
       departmentId,
       username,
       mustChangePassword: true,
+      mustChangePasswordAt,
     });
 
-    // Build the employee row using the actual sheet header order.
+    // Build the employee record using the actual worksheet header order.
     const employeeRecord = {
       EmployeeID: randomUUID(),
       FirebaseUID: createdUser.uid,
@@ -242,12 +325,15 @@ export const handler = async (event) => {
       (column) => employeeRecord[column] ?? ""
     );
 
-    // Save employee record to Google Sheets.
+    // Save the employee record to Google Sheets.
     await appendSheetRow(
       "'Employees'!A:N",
       employeeValues
     );
 
+    employeeRecordSaved = true;
+
+    // The temporary password is returned only in this creation response.
     return response(201, {
       success: true,
       message: "Employee account created successfully.",
@@ -258,22 +344,25 @@ export const handler = async (event) => {
         displayName,
         position,
         departmentId,
-        department: employeeRecord.DepartmentID,
+        department: departmentName,
         roleId,
+        role: roleName,
+        accountStatus: "Active",
         mustChangePassword: true,
       },
+      temporaryPassword,
     });
   } catch (error) {
-    console.error("Employee creation failed:", error);
+    console.error("Employee creation failed:", error.message);
 
-    // Roll back the Firebase account if creation was incomplete.
-    if (createdUser) {
+    // Roll back Firebase only if the employee record was not saved.
+    if (createdUser && !employeeRecordSaved) {
       try {
         await adminAuth.deleteUser(createdUser.uid);
       } catch (rollbackError) {
         console.error(
-          "Employee account rollback failed:",
-          rollbackError
+          "Firebase account rollback failed:",
+          rollbackError.message
         );
       }
     }

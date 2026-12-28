@@ -1,0 +1,609 @@
+
+import { adminAuth } from "./utils/firebase-admin.mjs";
+import {
+  getSheetRows,
+  updateSheetRow,
+} from "./utils/google-sheets.mjs";
+
+const headers = {
+  "Content-Type": "application/json",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const AUTHORIZED_DEPARTMENTS = new Set([
+  "Executive_Office",
+  "Human_Resources",
+]);
+
+const REQUIRED_EMPLOYEE_COLUMNS = [
+  "EmployeeID",
+  "FirebaseUID",
+  "Username",
+  "FirstName",
+  "LastName",
+  "Email",
+  "DepartmentID",
+  "Position",
+  "RoleID",
+  "AccountStatus",
+  "MustChangePassword",
+  "UpdatedAt",
+];
+
+function response(statusCode, data) {
+  return {
+    statusCode,
+    headers,
+    body: JSON.stringify(data),
+  };
+}
+
+function getColumn(row, headerRow, name) {
+  const index = headerRow.indexOf(name);
+  return index === -1 ? "" : String(row[index] ?? "").trim();
+}
+
+function isActive(value) {
+  return ["active", "true", "yes", "1"].includes(
+    String(value ?? "").trim().toLowerCase()
+  );
+}
+
+function rowsToObjects(rows) {
+  if (!rows || rows.length < 2) return [];
+
+  return rows.slice(1).map((row) => {
+    const record = {};
+
+    rows[0].forEach((column, index) => {
+      record[column] = row[index] ?? "";
+    });
+
+    return record;
+  });
+}
+
+function normalizeUsername(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+function validUsername(value) {
+  return /^[a-zA-Z0-9._-]{3,40}$/.test(value);
+}
+
+function validPassword(value) {
+  return (
+    typeof value === "string" &&
+    value.length >= 12 &&
+    value.length <= 128 &&
+    /[a-z]/.test(value) &&
+    /[A-Z]/.test(value) &&
+    /[0-9]/.test(value)
+  );
+}
+
+function internalEmail(username) {
+  return `${normalizeUsername(username)}@login.royalpixel.invalid`;
+}
+
+function columnLetter(number) {
+  let result = "";
+  let value = number;
+
+  while (value > 0) {
+    const remainder = (value - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    value = Math.floor((value - 1) / 26);
+  }
+
+  return result;
+}
+
+async function restoreFirebaseUser(uid, originalUser, originalClaims) {
+  await adminAuth.updateUser(uid, {
+    email: originalUser.email,
+    displayName: originalUser.displayName || null,
+    disabled: originalUser.disabled,
+  });
+
+  await adminAuth.setCustomUserClaims(uid, originalClaims);
+}
+
+async function restoreSheetRow(sheetRowNumber, originalRow, headerCount) {
+  const lastColumn = columnLetter(headerCount);
+
+  await updateSheetRow(
+    `'Employees'!A${sheetRowNumber}:${lastColumn}${sheetRowNumber}`,
+    [originalRow.slice(0, headerCount)]
+  );
+}
+
+export const handler = async (event) => {
+  if (event.httpMethod === "OPTIONS") {
+    return {
+      statusCode: 204,
+      headers,
+      body: "",
+    };
+  }
+
+  if (event.httpMethod !== "POST") {
+    return response(405, {
+      error: "Method not allowed.",
+    });
+  }
+
+  let rollbackContext = null;
+
+  try {
+    const authorization =
+      event.headers?.authorization ||
+      event.headers?.Authorization ||
+      "";
+
+    const token = authorization.startsWith("Bearer ")
+      ? authorization.slice(7)
+      : "";
+
+    if (!token) {
+      return response(401, {
+        error: "Authentication required.",
+      });
+    }
+
+    const decodedToken = await adminAuth.verifyIdToken(token, true);
+
+    const [employeeRows, departmentRows, roleRows] =
+      await Promise.all([
+        getSheetRows("'Employees'!A1:N"),
+        getSheetRows("'Departments'!A1:E"),
+        getSheetRows("'Roles'!A1:E"),
+      ]);
+
+    if (
+      !employeeRows.length ||
+      !departmentRows.length ||
+      !roleRows.length
+    ) {
+      return response(500, {
+        error: "Required worksheet headers could not be loaded.",
+      });
+    }
+
+    const employeeHeaders = employeeRows[0];
+
+    if (
+      !REQUIRED_EMPLOYEE_COLUMNS.every((column) =>
+        employeeHeaders.includes(column)
+      )
+    ) {
+      return response(500, {
+        error: "The Employees worksheet is missing required columns.",
+      });
+    }
+
+    const employees = rowsToObjects(employeeRows);
+    const departments = rowsToObjects(departmentRows);
+    const roles = rowsToObjects(roleRows);
+
+    // Verify the requesting account against the current employee records.
+    const requestingEmployees = employees.filter(
+      (employee) =>
+        String(employee.FirebaseUID ?? "").trim() === decodedToken.uid
+    );
+
+    if (requestingEmployees.length !== 1) {
+      return response(403, {
+        error: "Your account does not have a valid employee record.",
+      });
+    }
+
+    const requester = requestingEmployees[0];
+
+    if (!isActive(requester.AccountStatus)) {
+      return response(403, {
+        error: "Your employee account is inactive.",
+      });
+    }
+
+    const requesterRole = roles.find(
+      (item) =>
+        String(item.RoleID ?? "").trim() ===
+        String(requester.RoleID ?? "").trim()
+    );
+
+    const isAdministrator =
+      String(requesterRole?.RoleName ?? "").trim().toLowerCase() ===
+      "administrator";
+
+    if (
+      !isAdministrator &&
+      !AUTHORIZED_DEPARTMENTS.has(
+        String(requester.DepartmentID ?? "").trim()
+      )
+    ) {
+      return response(403, {
+        error: "Executive Office or Human Resources access required.",
+      });
+    }
+
+    let body;
+
+    try {
+      body = JSON.parse(event.body || "{}");
+    } catch {
+      return response(400, {
+        error: "Invalid request body.",
+      });
+    }
+
+    const employeeId = String(body.employeeId ?? "").trim();
+
+    if (!employeeId) {
+      return response(400, {
+        error: "An employee ID is required.",
+      });
+    }
+
+    const matches = [];
+
+    employeeRows.slice(1).forEach((row, index) => {
+      if (
+        getColumn(row, employeeHeaders, "EmployeeID") === employeeId
+      ) {
+        matches.push({
+          row,
+          sheetRowNumber: index + 2,
+        });
+      }
+    });
+
+    if (matches.length !== 1) {
+      return response(matches.length === 0 ? 404 : 409, {
+        error:
+          matches.length === 0
+            ? "Employee account could not be found."
+            : "Duplicate employee IDs were found. No changes were made.",
+      });
+    }
+
+    const { row, sheetRowNumber } = matches[0];
+
+    const targetUid = getColumn(
+      row,
+      employeeHeaders,
+      "FirebaseUID"
+    );
+
+    const oldUsername = getColumn(
+      row,
+      employeeHeaders,
+      "Username"
+    );
+
+    if (!targetUid || !oldUsername) {
+      return response(409, {
+        error: "The employee account is missing its Firebase linkage or username.",
+      });
+    }
+
+    const linkedRecords = employees.filter(
+      (employee) =>
+        String(employee.FirebaseUID ?? "").trim() === targetUid
+    );
+
+    if (linkedRecords.length !== 1) {
+      return response(409, {
+        error: "This Firebase account is linked to multiple employee records.",
+      });
+    }
+
+    const targetUser = await adminAuth.getUser(targetUid);
+
+    if (
+      normalizeUsername(targetUser.email) !==
+      normalizeUsername(internalEmail(oldUsername))
+    ) {
+      return response(409, {
+        error: "The Firebase account email does not match this employee's username. No changes were made.",
+      });
+    }
+
+    const firstName = String(body.firstName ?? "").trim();
+    const lastName = String(body.lastName ?? "").trim();
+    const username = String(body.username ?? "").trim();
+    const position = String(body.position ?? "").trim();
+    const departmentId = String(body.departmentId ?? "").trim();
+    const roleId = String(body.roleId ?? "").trim();
+    const accountStatus = String(body.accountStatus ?? "").trim();
+
+    const newPassword =
+      typeof body.newPassword === "string"
+        ? body.newPassword
+        : "";
+
+    if (!firstName || !lastName || !username || !position) {
+      return response(400, {
+        error: "First name, last name, username, and position are required.",
+      });
+    }
+
+    if (!validUsername(username)) {
+      return response(400, {
+        error: "Username must be 3–40 characters and contain only letters, numbers, periods, underscores, or hyphens.",
+      });
+    }
+
+    if (!departmentId || !roleId) {
+      return response(400, {
+        error: "A department and system role are required.",
+      });
+    }
+
+    if (!["Active", "Inactive"].includes(accountStatus)) {
+      return response(400, {
+        error: "Account status must be Active or Inactive.",
+      });
+    }
+
+    if (newPassword && !validPassword(newPassword)) {
+      return response(400, {
+        error: "New password must be at least 12 characters and include uppercase letters, lowercase letters, and numbers.",
+      });
+    }
+
+    const normalizedUsername = normalizeUsername(username);
+
+    const duplicateUsername = employees.some(
+      (employee) =>
+        String(employee.EmployeeID ?? "").trim() !== employeeId &&
+        normalizeUsername(employee.Username) === normalizedUsername
+    );
+
+    if (duplicateUsername) {
+      return response(409, {
+        error: "That username is already assigned to another employee.",
+      });
+    }
+
+    const department = departments.find(
+      (item) =>
+        String(item.DepartmentID ?? "").trim() === departmentId &&
+        isActive(item.IsActive)
+    );
+
+    if (!department) {
+      return response(400, {
+        error: "The selected department does not exist or is inactive.",
+      });
+    }
+
+    const role = roles.find(
+      (item) =>
+        String(item.RoleID ?? "").trim() === roleId &&
+        isActive(item.IsActive)
+    );
+
+    if (!role) {
+      return response(400, {
+        error: "The selected system role does not exist or is inactive.",
+      });
+    }
+
+    const targetIsAdministrator =
+      String(role.RoleName ?? "").trim().toLowerCase() ===
+      "administrator";
+
+    const currentRole = roles.find(
+      (item) =>
+        String(item.RoleID ?? "").trim() ===
+        getColumn(row, employeeHeaders, "RoleID")
+    );
+
+    const currentlyAdministrator =
+      String(currentRole?.RoleName ?? "").trim().toLowerCase() ===
+      "administrator";
+
+    if (
+      (targetIsAdministrator || currentlyAdministrator) &&
+      !isAdministrator
+    ) {
+      return response(403, {
+        error: "Only an existing Administrator can modify an Administrator account or assign the Administrator role.",
+      });
+    }
+
+    if (
+      targetUid === decodedToken.uid &&
+      accountStatus !== "Active"
+    ) {
+      return response(400, {
+        error: "You cannot deactivate your own account.",
+      });
+    }
+
+    const newEmail = internalEmail(normalizedUsername);
+    const emailChanged =
+      normalizeUsername(newEmail) !==
+      normalizeUsername(targetUser.email);
+
+    if (emailChanged) {
+      try {
+        await adminAuth.getUserByEmail(newEmail);
+
+        return response(409, {
+          error: "That username is already linked to a Firebase account.",
+        });
+      } catch (error) {
+        if (error.code !== "auth/user-not-found") {
+          throw error;
+        }
+      }
+    }
+
+    const oldClaims = targetUser.customClaims || {};
+    const oldSheetRow = [...row];
+
+    const updatedRow = [...row];
+
+    while (updatedRow.length < employeeHeaders.length) {
+      updatedRow.push("");
+    }
+
+    const setColumn = (name, value) => {
+      const index = employeeHeaders.indexOf(name);
+
+      if (index !== -1) {
+        updatedRow[index] = value;
+      }
+    };
+
+    const now = new Date().toISOString();
+
+    setColumn("Username", normalizedUsername);
+    setColumn("FirstName", firstName);
+    setColumn("LastName", lastName);
+    setColumn("Email", newEmail);
+    setColumn("DepartmentID", departmentId);
+    setColumn("Position", position);
+    setColumn("RoleID", roleId);
+    setColumn("AccountStatus", accountStatus);
+    setColumn("UpdatedAt", now);
+
+    const newClaims = {
+      ...oldClaims,
+      role: role.RoleName,
+      roleId,
+      department: department.DepartmentName,
+      departmentId,
+      username: normalizedUsername,
+    };
+
+    const existingMustChangePassword =
+      oldClaims.mustChangePassword === true ||
+      isActive(
+        getColumn(row, employeeHeaders, "MustChangePassword")
+      );
+
+    if (newPassword) {
+      const passwordChangeMarker = Date.now();
+
+      newClaims.mustChangePassword = true;
+      newClaims.mustChangePasswordAt = passwordChangeMarker;
+
+      setColumn("MustChangePassword", "TRUE");
+    } else if (existingMustChangePassword) {
+      newClaims.mustChangePassword = true;
+    } else {
+      delete newClaims.mustChangePassword;
+      delete newClaims.mustChangePasswordAt;
+    }
+
+    const firebaseUpdates = {
+      email: newEmail,
+      displayName: `${firstName} ${lastName}`,
+      disabled: accountStatus !== "Active",
+    };
+
+    // The password is deliberately excluded here. It is applied only
+    // after the employee record and account metadata are saved.
+    rollbackContext = {
+      targetUid,
+      targetUser,
+      oldClaims,
+      oldSheetRow,
+      sheetRowNumber,
+      headerCount: employeeHeaders.length,
+      sheetUpdated: false,
+    };
+
+    await adminAuth.updateUser(targetUid, firebaseUpdates);
+    await adminAuth.setCustomUserClaims(targetUid, newClaims);
+
+    await updateSheetRow(
+      `'Employees'!A${sheetRowNumber}:${columnLetter(employeeHeaders.length)}${sheetRowNumber}`,
+      [updatedRow.slice(0, employeeHeaders.length)]
+    );
+
+    rollbackContext.sheetUpdated = true;
+
+    // Apply a manually assigned password last. At this point, the
+    // mandatory-change flag and timestamp are already stored.
+    if (newPassword) {
+      await adminAuth.updateUser(targetUid, {
+        password: newPassword,
+      });
+    }
+
+    rollbackContext = null;
+
+    return response(200, {
+      success: true,
+      message: "Employee account updated successfully.",
+      employee: {
+        employeeId,
+        username: normalizedUsername,
+        fullName: `${firstName} ${lastName}`,
+        position,
+        department: department.DepartmentName,
+        role: role.RoleName,
+        accountStatus,
+        passwordChanged: Boolean(newPassword),
+        mustChangePassword: Boolean(newPassword),
+      },
+    });
+  } catch (error) {
+    console.error("Update employee error:", error.message);
+
+    if (rollbackContext) {
+      try {
+        if (rollbackContext.sheetUpdated) {
+          await restoreSheetRow(
+            rollbackContext.sheetRowNumber,
+            rollbackContext.oldSheetRow,
+            rollbackContext.headerCount
+          );
+        }
+
+        await restoreFirebaseUser(
+          rollbackContext.targetUid,
+          rollbackContext.targetUser,
+          rollbackContext.oldClaims
+        );
+      } catch (rollbackError) {
+        console.error(
+          "Employee update rollback failed:",
+          rollbackError.message
+        );
+      }
+    }
+
+    if (
+      error.code === "auth/id-token-expired" ||
+      error.code === "auth/invalid-id-token" ||
+      error.code === "auth/id-token-revoked"
+    ) {
+      return response(401, {
+        error: "Your session is invalid or expired. Please sign in again.",
+      });
+    }
+
+    if (error.code === "auth/user-not-found") {
+      return response(404, {
+        error: "The Firebase account could not be found.",
+      });
+    }
+
+    if (error.code === "auth/email-already-exists") {
+      return response(409, {
+        error: "That username is already linked to a Firebase account.",
+      });
+    }
+
+    return response(500, {
+      error: "Unable to update the employee account. No successful update was confirmed.",
+    });
+  }
+};

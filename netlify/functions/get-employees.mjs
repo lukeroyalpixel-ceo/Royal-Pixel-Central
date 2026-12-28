@@ -1,4 +1,3 @@
-
 import { adminAuth } from "./utils/firebase-admin.mjs";
 import { getSheetRows } from "./utils/google-sheets.mjs";
 
@@ -8,6 +7,11 @@ const headers = {
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Content-Type": "application/json",
 };
+
+const AUTHORIZED_DEPARTMENTS = new Set([
+  "Executive_Office",
+  "Human_Resources",
+]);
 
 function jsonResponse(statusCode, data) {
   return {
@@ -26,11 +30,21 @@ function rowsToObjects(rows) {
     const record = {};
 
     columns.forEach((column, index) => {
-      record[column] = row[index] ?? "";
+      record[String(column).trim()] = row[index] ?? "";
     });
 
     return record;
   });
+}
+
+function isActive(status) {
+  return ["active", "true", "yes", "1"].includes(
+    String(status ?? "").trim().toLowerCase()
+  );
+}
+
+function normalize(value) {
+  return String(value ?? "").trim();
 }
 
 export const handler = async (event) => {
@@ -49,7 +63,11 @@ export const handler = async (event) => {
   }
 
   try {
-    const authorization = event.headers.authorization || "";
+    const authorization =
+      event.headers?.authorization ||
+      event.headers?.Authorization ||
+      "";
+
     const token = authorization.startsWith("Bearer ")
       ? authorization.slice(7)
       : "";
@@ -62,37 +80,78 @@ export const handler = async (event) => {
 
     const decodedToken = await adminAuth.verifyIdToken(token, true);
 
-    if (decodedToken.role !== "Administrator") {
-      return jsonResponse(403, {
-        error: "Administrator access required.",
-      });
-    }
-
+    // Retrieve employee records and lookup information.
+    // Employees now extends through column O for AvatarURL.
     const [employeeRows, departmentRows, roleRows] =
       await Promise.all([
-        getSheetRows("'Employees'!A1:N"),
+        getSheetRows("'Employees'!A1:O"),
         getSheetRows("'Departments'!A1:E"),
         getSheetRows("'Roles'!A1:E"),
       ]);
+
+    if (!employeeRows.length) {
+      return jsonResponse(500, {
+        error: "Employee worksheet headers could not be loaded.",
+      });
+    }
 
     const employees = rowsToObjects(employeeRows);
     const departments = rowsToObjects(departmentRows);
     const roles = rowsToObjects(roleRows);
 
+    // Identify the authenticated employee using their Firebase UID.
+    const matchingEmployees = employees.filter(
+      (employee) =>
+        normalize(employee.FirebaseUID) === decodedToken.uid
+    );
+
+    if (matchingEmployees.length !== 1) {
+      return jsonResponse(403, {
+        error:
+          "Your account could not be uniquely matched to an employee record.",
+      });
+    }
+
+    const requestingEmployee = matchingEmployees[0];
+
+    // Only active employees can access the Staff Directory.
+    if (!isActive(requestingEmployee.AccountStatus)) {
+      return jsonResponse(403, {
+        error: "Your employee account is not active.",
+      });
+    }
+
     const departmentMap = new Map(
       departments.map((department) => [
-        department.DepartmentID,
-        department.DepartmentName,
+        normalize(department.DepartmentID),
+        normalize(department.DepartmentName),
       ])
     );
 
     const roleMap = new Map(
       roles.map((role) => [
-        role.RoleID,
-        role.RoleName,
+        normalize(role.RoleID),
+        normalize(role.RoleName),
       ])
     );
 
+    // Determine permissions from the employee's current database record.
+    // Administrator is a system role, not a department.
+    const requestingRole = roleMap.get(
+      normalize(requestingEmployee.RoleID)
+    ) || "";
+
+    const isAdministrator =
+      requestingRole.toLowerCase() === "administrator";
+
+    const isAuthorizedDepartment = AUTHORIZED_DEPARTMENTS.has(
+      normalize(requestingEmployee.DepartmentID)
+    );
+
+    const canManageEmployees =
+      isAdministrator || isAuthorizedDepartment;
+
+    // Return directory information without exposing Firebase UIDs.
     const directory = employees.map((employee) => ({
       employeeId: employee.EmployeeID,
       username: employee.Username,
@@ -104,20 +163,39 @@ export const handler = async (event) => {
       position: employee.Position,
       departmentId: employee.DepartmentID,
       department:
-        departmentMap.get(employee.DepartmentID) || "Unassigned",
+        departmentMap.get(normalize(employee.DepartmentID)) ||
+        "Unassigned",
       roleId: employee.RoleID,
-      role: roleMap.get(employee.RoleID) || "Unassigned",
+      role:
+        roleMap.get(normalize(employee.RoleID)) ||
+        "Unassigned",
       accountStatus: employee.AccountStatus,
       createdAt: employee.CreatedAt,
       lastLogin: employee.LastLogin,
+      avatarUrl: employee.AvatarURL || "",
     }));
 
     return jsonResponse(200, {
       success: true,
       employees: directory,
+      permissions: {
+        canViewDirectory: true,
+        canManageEmployees,
+        isAdministrator,
+      },
     });
   } catch (error) {
     console.error("Get employees error:", error);
+
+    if (
+      error.code === "auth/id-token-expired" ||
+      error.code === "auth/invalid-id-token" ||
+      error.code === "auth/id-token-revoked"
+    ) {
+      return jsonResponse(401, {
+        error: "Your session is invalid or expired. Please sign in again.",
+      });
+    }
 
     return jsonResponse(500, {
       error: "Unable to retrieve employee records.",
