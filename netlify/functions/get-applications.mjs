@@ -151,7 +151,9 @@ export async function handler(event) {
     const isAdministrator =
       roleName === "Administrator";
 
-    const isDirector = position === "Director";
+    const isDirector =
+      roleName.toLowerCase() === "director" ||
+      position.toLowerCase() === "director";
 
     const isExecutiveOffice =
       departmentName === "Executive Office";
