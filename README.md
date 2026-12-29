@@ -51,7 +51,7 @@ Do not use the static-site-only deployment mode for the final application. The N
 
 The Node.js server serves the \`dist/\` directory after the build completes. Set the environment variables listed in \`.env.example\` in the Plesk application settings before building and starting the application. The \`VITE_FIREBASE_*\` variables must be available during the frontend build. The server-side credentials must also be available to the running Node.js process.
 
-\`FIREBASE_SERVICE_ACCOUNT\` must contain the service-account JSON as a single-line JSON value. Share both Google Sheets workbooks with the service account email address. Configure the Google Drive OAuth values with a refresh token that has access to the application upload folder.
+\`FIREBASE_SERVICE_ACCOUNT\` must contain the service-account JSON as a single-line JSON value. Share both Google Sheets workbooks with the service account email address. Configure the Google Drive OAuth values with a refresh token that has access to the application upload folder. Also grant view access to the applications upload folder to the staff who are authorized to review applications (Administrators, Executive Office, Human Resources, and Directors); otherwise, the application record may load but reviewers may not be able to open uploaded resumes or references.
 
 ## API compatibility
 
