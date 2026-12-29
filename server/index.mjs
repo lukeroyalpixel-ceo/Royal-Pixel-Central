@@ -149,6 +149,14 @@ async function handleFunctionRequest(request, response, requestUrl) {
       }
     }
 
+    // Authenticated employee, application, request, and report data must
+    // not be stored by browsers or intermediary caches.
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Pragma", "no-cache");
+    response.setHeader(
+      "Referrer-Policy",
+      "strict-origin-when-cross-origin"
+    );
     response.setHeader("X-Content-Type-Options", "nosniff");
 
     if (statusCode === 204 || statusCode === 304) {
