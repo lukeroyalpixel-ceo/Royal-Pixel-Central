@@ -182,19 +182,32 @@ export const handler = async (event) => {
       });
     }
 
-    // Locate the employee record.
-    const employeeIndex = employeeRows.findIndex(
-      (row, index) =>
+    // Locate exactly one employee record. Never reset an account when
+    // worksheet data contains duplicate employee IDs.
+    const matchingEmployeeIndexes = [];
+
+    employeeRows.forEach((row, index) => {
+      if (
         index > 0 &&
         getColumn(row, employeeHeaders, "EmployeeID") === employeeId
-    );
+      ) {
+        matchingEmployeeIndexes.push(index);
+      }
+    });
 
-    if (employeeIndex === -1) {
+    if (matchingEmployeeIndexes.length === 0) {
       return response(404, {
         error: "Employee account could not be found.",
       });
     }
 
+    if (matchingEmployeeIndexes.length !== 1) {
+      return response(409, {
+        error: "Duplicate employee IDs were found. No password changes were made.",
+      });
+    }
+
+    const employeeIndex = matchingEmployeeIndexes[0];
     const employeeRow = [...employeeRows[employeeIndex]];
 
     const targetUid = getColumn(
@@ -212,6 +225,17 @@ export const handler = async (event) => {
     if (!targetUid) {
       return response(400, {
         error: "The employee does not have a linked Firebase account.",
+      });
+    }
+
+    const linkedEmployeeRecords = employeeRows.slice(1).filter(
+      (row) =>
+        getColumn(row, employeeHeaders, "FirebaseUID") === targetUid
+    );
+
+    if (linkedEmployeeRecords.length !== 1) {
+      return response(409, {
+        error: "This Firebase account is linked to multiple employee records. No password changes were made.",
       });
     }
 
