@@ -259,6 +259,17 @@ export const handler = async (event) => {
       });
     }
 
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return jsonResponse(400, {
+        success: false,
+        error: "Request data must be a valid object.",
+      });
+    }
+
     const requestType = normalize(body.requestType);
     const subject = normalize(body.subject);
     const description = normalize(body.description);
