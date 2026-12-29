@@ -69,33 +69,37 @@ export const handler = async (event) => {
       });
     }
 
-    const departmentRows = rows
+    const allDepartmentRows = rows
       .slice(1)
-      .filter((row) => isActive(row[isActiveIndex]))
       .map((row) => ({
         departmentId: String(row[departmentIdIndex] ?? "").trim(),
         departmentName: String(row[departmentNameIndex] ?? "").trim(),
+        isActive: isActive(row[isActiveIndex]),
       }))
-      .filter(
-        (department) =>
-          department.departmentId && department.departmentName
-      );
+      .filter((department) => department.departmentId);
 
+    // Count IDs across active and inactive records. An inactive duplicate
+    // must not make an otherwise ambiguous ID appear valid to applicants.
     const departmentIdCounts = new Map();
 
-    for (const department of departmentRows) {
+    for (const department of allDepartmentRows) {
       departmentIdCounts.set(
         department.departmentId,
         (departmentIdCounts.get(department.departmentId) || 0) + 1
       );
     }
 
-    // Do not offer ambiguous department IDs in the public application form.
-    const departments = departmentRows
+    const departments = allDepartmentRows
       .filter(
         (department) =>
+          department.isActive &&
+          department.departmentName &&
           departmentIdCounts.get(department.departmentId) === 1
       )
+      .map(({ departmentId, departmentName }) => ({
+        departmentId,
+        departmentName,
+      }))
       .sort((a, b) =>
         a.departmentName.localeCompare(b.departmentName)
       );
