@@ -232,7 +232,6 @@ export const handler = async (event) => {
         "Unassigned",
       accountStatus: employee.AccountStatus,
       createdAt: employee.CreatedAt,
-      lastLogin: employee.LastLogin,
       avatarUrl: employee.AvatarURL || "",
     }));
 
