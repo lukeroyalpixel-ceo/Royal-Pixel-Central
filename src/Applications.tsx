@@ -350,7 +350,6 @@ function Applications() {
       const matchesSearch =
         !search ||
         (application.applicantName || "").toLowerCase().includes(search) ||
-        (application.applicantUsername || "").toLowerCase().includes(search) ||
         (application.positionAppliedFor || "").toLowerCase().includes(search) ||
         (application.departmentName || "").toLowerCase().includes(search);
 
@@ -786,15 +785,6 @@ function Applications() {
                       {application.applicantName || "Unnamed Applicant"}
                     </strong>
 
-                    <div
-                      style={{
-                        opacity: 0.65,
-                        fontSize: "13px",
-                        marginTop: "4px",
-                      }}
-                    >
-                      @{application.applicantUsername || "Unknown"}
-                    </div>
                   </div>
 
                   <span
