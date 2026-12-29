@@ -262,7 +262,8 @@ export const handler = async (event) => {
       normalizedRole === "administrator";
 
     const isDirector =
-      normalizedRole === "director";
+      normalizedRole === "director" ||
+      normalize(requestingEmployee.Position).toLowerCase() === "director";
 
     const isExecutiveOffice =
       departmentId === EXECUTIVE_DEPARTMENT_ID ||
