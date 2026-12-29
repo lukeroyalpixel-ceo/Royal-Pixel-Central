@@ -157,7 +157,9 @@ export const handler = async (event) => {
 
     // Determine organization-wide request permissions.
     const isAdministrator = normalizedRole === "administrator";
-    const isDirector = normalizedRole === "director";
+    const isDirector =
+      normalizedRole === "director" ||
+      normalize(employee.Position).toLowerCase() === "director";
 
     const isExecutiveOffice =
       departmentId === EXECUTIVE_DEPARTMENT_ID ||
