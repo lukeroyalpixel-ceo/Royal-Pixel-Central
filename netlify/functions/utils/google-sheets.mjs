@@ -45,7 +45,7 @@ export async function appendSheetRow(range, values) {
   const result = await sheets.spreadsheets.values.append({
     spreadsheetId,
     range,
-    valueInputOption: "USER_ENTERED",
+    valueInputOption: "RAW",
     insertDataOption: "INSERT_ROWS",
     requestBody: {
       values: [values],
@@ -59,7 +59,7 @@ export async function updateSheetRow(range, values) {
   const result = await sheets.spreadsheets.values.update({
     spreadsheetId,
     range,
-    valueInputOption: "USER_ENTERED",
+    valueInputOption: "RAW",
     requestBody: {
       values,
     },
