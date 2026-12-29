@@ -260,6 +260,7 @@ export const handler = async (event) => {
             .filter(Boolean)
             .join(" "),
           departmentId: normalize(employee.DepartmentID),
+          accountStatus: normalize(employee.AccountStatus),
         },
       ])
     );
@@ -420,16 +421,7 @@ export const handler = async (event) => {
 
         if (!assignedEmployee) return;
 
-        const assignedEmployeeRecord = employees.find(
-          (employee) =>
-            normalize(employee.EmployeeID) ===
-            assignedEmployee.employeeId
-        );
-
-        if (
-          !assignedEmployeeRecord ||
-          !isActive(assignedEmployeeRecord.AccountStatus)
-        ) {
+        if (!isActive(assignedEmployee.accountStatus)) {
           return;
         }
 
