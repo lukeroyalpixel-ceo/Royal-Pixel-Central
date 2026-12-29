@@ -86,12 +86,16 @@ async function getEmployeeDepartment(employee) {
 
     const departments = rowsToObjects(departmentRows);
 
-    const department = departments.find(
+    const matchingDepartments = departments.filter(
       (item) =>
         normalize(item.DepartmentID) === departmentId
     );
 
-    return normalize(department?.DepartmentName) ||
+    if (matchingDepartments.length !== 1) {
+      return "Not specified";
+    }
+
+    return normalize(matchingDepartments[0].DepartmentName) ||
       "Not specified";
   } catch (error) {
     console.error(
