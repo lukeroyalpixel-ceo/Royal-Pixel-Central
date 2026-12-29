@@ -1101,12 +1101,13 @@ function PublicApplication() {
     style={labelStyle}
     htmlFor="additionalInformation"
   >
-    Additional Information
+    Additional Information *
   </label>
 
   <textarea
     className="rp-input"
     id="additionalInformation"
+    required
     maxLength={5000}
     rows={4}
     value={form.additionalInformation}
