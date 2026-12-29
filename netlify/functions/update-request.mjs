@@ -104,6 +104,17 @@ export const handler = async (event) => {
       });
     }
 
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return jsonResponse(400, {
+        success: false,
+        error: "Request data must be a valid object.",
+      });
+    }
+
     const requestId = normalize(body.requestId);
     const status = normalize(body.status);
     const reviewNotes = normalize(body.reviewNotes);
