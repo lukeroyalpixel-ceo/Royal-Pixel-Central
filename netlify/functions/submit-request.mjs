@@ -371,18 +371,49 @@ export const handler = async (event) => {
     const submittedAt = new Date().toISOString();
 
     // Save the request using the Requests worksheet structure A:J.
-    await appendSheetRow("'Requests'!A:J", [
-      requestId,       // A: RequestID
-      employeeId,      // B: EmployeeID
-      requestType,     // C: RequestType
-      subject,         // D: Subject
-      description,     // E: Description
-      "Pending",       // F: Status
-      submittedAt,     // G: SubmittedAt
-      "",              // H: ReviewedAt
-      "",              // I: ReviewedBy
-      "",              // J: ReviewNotes
-    ]);
+    try {
+      await appendSheetRow("'Requests'!A:J", [
+        requestId,       // A: RequestID
+        employeeId,      // B: EmployeeID
+        requestType,     // C: RequestType
+        subject,         // D: Subject
+        description,     // E: Description
+        "Pending",       // F: Status
+        submittedAt,     // G: SubmittedAt
+        "",              // H: ReviewedAt
+        "",              // I: ReviewedBy
+        "",              // J: ReviewNotes
+      ]);
+    } catch (appendError) {
+      // Google Sheets may commit an append even if the client receives a
+      // timeout. Verify the generated request ID before reporting failure.
+      try {
+        const savedRequestRows = await getSheetRows("'Requests'!A:A");
+        const requestWasSaved = savedRequestRows
+          .slice(1)
+          .some((row) => normalize(row[0]) === requestId);
+
+        if (!requestWasSaved) {
+          throw appendError;
+        }
+
+        console.warn(
+          "Request row was saved despite the spreadsheet request error; continuing:",
+          requestId
+        );
+      } catch (verificationError) {
+        if (verificationError === appendError) {
+          throw appendError;
+        }
+
+        console.error(
+          "Unable to verify request spreadsheet save outcome:",
+          verificationError.message
+        );
+
+        throw appendError;
+      }
+    }
 
     // Send Discord notification after the request is saved.
     const notificationSent = await sendDiscordNotification({
