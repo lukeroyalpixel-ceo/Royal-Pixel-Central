@@ -56,7 +56,15 @@ async function getApplicationsFolder(drive) {
     pageSize: 10,
   });
 
-  const existingFolder = result.data.files?.[0];
+  const matchingFolders = result.data.files || [];
+
+  if (matchingFolders.length > 1) {
+    throw new Error(
+      "Multiple applications folders were found in Google Drive. Resolve the duplicate folders before accepting applications."
+    );
+  }
+
+  const existingFolder = matchingFolders[0];
 
   if (existingFolder?.id) {
     return existingFolder.id;
