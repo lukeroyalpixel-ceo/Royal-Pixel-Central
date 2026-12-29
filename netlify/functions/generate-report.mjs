@@ -501,6 +501,12 @@ export const handler = async (event) => {
       });
     }
 
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return jsonResponse(400, {
+        error: "Report data must be a valid object.",
+      });
+    }
+
     const reportType = normalize(body.reportType);
     const startDate = normalize(body.startDate);
     const endDate = normalize(body.endDate);
