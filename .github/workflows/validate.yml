@@ -34,3 +34,6 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+      - name: Smoke test production server
+        run: node server/smoke-test.mjs
