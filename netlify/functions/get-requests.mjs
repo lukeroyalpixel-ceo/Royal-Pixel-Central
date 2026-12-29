@@ -121,7 +121,7 @@ export const handler = async (event) => {
       });
     }
 
-    const employeeId = normalize(requestingEmployee.EmployeeID);
+    const employeeId = normalize(employee.EmployeeID);
     const employeeIdMatches = employees.filter(
       (item) => normalize(item.EmployeeID) === employeeId
     );
