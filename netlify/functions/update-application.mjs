@@ -121,16 +121,23 @@ export async function handler(event) {
       });
     }
 
+    if (!requestData || typeof requestData !== "object" || Array.isArray(requestData)) {
+      return response(400, {
+        success: false,
+        error: "Invalid request data.",
+      });
+    }
+
     const applicationId = normalize(
       requestData.applicationId
     );
 
     const status = normalize(requestData.status);
 
-    if (!applicationId) {
+    if (!applicationId || applicationId.length > 100) {
       return response(400, {
         success: false,
-        error: "Application ID is required.",
+        error: "A valid application ID is required.",
       });
     }
 
@@ -320,6 +327,18 @@ export async function handler(event) {
       return response(400, {
         success: false,
         error: "Invalid interview stage.",
+      });
+    }
+
+    if (
+      reviewNotes.length > 5000 ||
+      interviewNotes.length > 5000 ||
+      assignedInterviewer.length > 150 ||
+      interviewDate.length > 40
+    ) {
+      return response(400, {
+        success: false,
+        error: "Review and interview fields exceed their allowed length.",
       });
     }
 
