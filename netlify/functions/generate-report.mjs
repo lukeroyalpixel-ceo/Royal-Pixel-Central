@@ -997,7 +997,7 @@ export const handler = async (event) => {
           ["Age Group", "AgeGroup"],
           ["Email", "EmailAddress"],
           ["Why Join", "WhyJoin"],
-          ["Resume / References", "ResumeorRefrencesURL"],
+          ["Resume / References", "ResumeOrReferencesURL"],
           ["Additional Information", "AdditionalInformation"],
         ],
       });
