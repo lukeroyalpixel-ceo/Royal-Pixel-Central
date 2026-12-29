@@ -234,36 +234,40 @@ export const handler = async (event) => {
       });
     }
 
-    // Validate the selected department.
-    const department = departmentRows.slice(1).find(
+    // Validate that the selected department ID is unique and active.
+    const departmentMatches = departmentRows.slice(1).filter(
       (row) =>
-        getColumn(row, departmentHeaders, "DepartmentID") ===
-        departmentId
+        getColumn(row, departmentHeaders, "DepartmentID") === departmentId
     );
+    const department = departmentMatches[0];
 
     if (
-      !department ||
-      !isActive(
-        getColumn(department, departmentHeaders, "IsActive")
-      )
+      departmentMatches.length !== 1 ||
+      !isActive(getColumn(department, departmentHeaders, "IsActive"))
     ) {
       return response(400, {
-        error: "The selected department does not exist or is inactive.",
+        error:
+          departmentMatches.length > 1
+            ? "Duplicate department IDs were found. Resolve them before creating an employee."
+            : "The selected department does not exist or is inactive.",
       });
     }
 
-    // Validate the selected system role.
-    const role = roleRows.slice(1).find(
-      (row) =>
-        getColumn(row, roleHeaders, "RoleID") === roleId
+    // Validate that the selected system role ID is unique and active.
+    const roleMatches = roleRows.slice(1).filter(
+      (row) => getColumn(row, roleHeaders, "RoleID") === roleId
     );
+    const role = roleMatches[0];
 
     if (
-      !role ||
+      roleMatches.length !== 1 ||
       !isActive(getColumn(role, roleHeaders, "IsActive"))
     ) {
       return response(400, {
-        error: "The selected system role does not exist or is inactive.",
+        error:
+          roleMatches.length > 1
+            ? "Duplicate system role IDs were found. Resolve them before creating an employee."
+            : "The selected system role does not exist or is inactive.",
       });
     }
 
