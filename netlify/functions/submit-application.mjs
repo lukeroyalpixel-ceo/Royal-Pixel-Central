@@ -208,6 +208,7 @@ export async function handler(event) {
       !emailAddress ||
       !departmentId ||
       !whyJoin ||
+      !additionalInformation ||
       !attachment.fileName ||
       !attachment.mimeType ||
       !attachment.base64Data
