@@ -222,3 +222,11 @@ export async function uploadApplicantDocument({
     webViewLink: result.data.webViewLink || "",
   };
 }
+export async function deleteApplicantDocument(fileId) {
+  if (!fileId) {
+    throw new Error("A Google Drive file ID is required for cleanup.");
+  }
+
+  const drive = getDriveClient();
+  await drive.files.delete({ fileId });
+}

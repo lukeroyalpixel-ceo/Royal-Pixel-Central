@@ -8,6 +8,7 @@ import {
 
 import {
   uploadApplicantDocument,
+  deleteApplicantDocument,
 } from "./utils/google-drive.mjs";
 
 const headers = {
@@ -344,10 +345,25 @@ export async function handler(event) {
       additionalInformation,             // S: AdditionalInformation
     ];
 
-    await appendSheetRow(
-      "'Applications'!A:S",
-      applicationRow
-    );
+    try {
+      await appendSheetRow(
+        "'Applications'!A:S",
+        applicationRow
+      );
+    } catch (sheetError) {
+      // Avoid leaving an unreferenced private upload when the application
+      // cannot be recorded in the Applications worksheet.
+      try {
+        await deleteApplicantDocument(uploadedDocument.fileId);
+      } catch (cleanupError) {
+        console.error(
+          "Unable to remove applicant document after spreadsheet failure:",
+          cleanupError
+        );
+      }
+
+      throw sheetError;
+    }
 
     const notificationSent =
       await sendDiscordNotification({
