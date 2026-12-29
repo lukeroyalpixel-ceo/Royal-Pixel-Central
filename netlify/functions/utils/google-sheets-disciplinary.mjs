@@ -59,7 +59,7 @@ export async function appendDisciplinarySheetRow(
     await disciplinarySheets.spreadsheets.values.append({
       spreadsheetId: disciplinarySpreadsheetId,
       range,
-      valueInputOption: "USER_ENTERED",
+      valueInputOption: "RAW",
       insertDataOption: "INSERT_ROWS",
       requestBody: {
         values: [values],
@@ -77,7 +77,7 @@ export async function updateDisciplinarySheetRow(
     await disciplinarySheets.spreadsheets.values.update({
       spreadsheetId: disciplinarySpreadsheetId,
       range,
-      valueInputOption: "USER_ENTERED",
+      valueInputOption: "RAW",
       requestBody: {
         values,
       },
