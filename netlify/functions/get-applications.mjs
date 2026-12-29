@@ -200,9 +200,6 @@ export async function handler(event) {
       .map((application) => ({
         applicationId: normalize(application.ApplicationID),
         applicantName: normalize(application.ApplicantName),
-        applicantUsername: normalize(
-          application.ApplicantUsername
-        ),
         positionAppliedFor: normalize(
           application.PositionAppliedFor
         ),
