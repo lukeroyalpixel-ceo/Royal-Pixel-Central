@@ -133,7 +133,6 @@ export const handler = async (event) => {
       });
     }
     const departmentId = normalize(employee.DepartmentID);
-    const departmentId = normalize(employee.DepartmentID);
     const roleId = normalize(employee.RoleID);
 
     // Resolve the employee's role and department without accepting duplicates.
