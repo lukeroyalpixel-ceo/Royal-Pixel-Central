@@ -188,9 +188,13 @@ export const handler = async (event) => {
       department?.DepartmentName
     ).toLowerCase();
 
+    const isDirector =
+      roleName === "director" ||
+      normalize(requestingEmployee.Position).toLowerCase() === "director";
+
     const canManageProjects =
       roleName === "administrator" ||
-      roleName === "director" ||
+      isDirector ||
       departmentId === EXECUTIVE_DEPARTMENT_ID ||
       departmentName === "executive office";
 
