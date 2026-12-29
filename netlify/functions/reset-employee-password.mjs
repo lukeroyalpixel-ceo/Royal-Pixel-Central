@@ -76,22 +76,21 @@ export const handler = async (event) => {
 
     const decodedToken = await adminAuth.verifyIdToken(token, true);
 
-    const isAdministrator =
-      decodedToken.role === "Administrator";
-
-    const [employeeRows, departmentRows] = await Promise.all([
+    const [employeeRows, departmentRows, roleRows] = await Promise.all([
       getSheetRows("'Employees'!A1:N"),
       getSheetRows("'Departments'!A1:E"),
+      getSheetRows("'Roles'!A1:E"),
     ]);
 
-    if (!employeeRows.length || !departmentRows.length) {
+    if (!employeeRows.length || !departmentRows.length || !roleRows.length) {
       return response(500, {
-        error: "Required worksheet headers could not be loaded.",
+        error: "Required employee, department, or role worksheets could not be loaded.",
       });
     }
 
     const employeeHeaders = employeeRows[0];
     const departmentHeaders = departmentRows[0];
+    const roleHeaders = roleRows[0];
 
     const requiredColumns = [
       "FirebaseUID",
@@ -113,37 +112,49 @@ export const handler = async (event) => {
       });
     }
 
-    // Administrators always have access.
-    // Other users must be active Executive Office or HR employees.
-    let hasAccess = isAdministrator;
+    // Always authorize from the current Employees and Roles worksheets.
+    // Do not trust a potentially stale Administrator custom claim.
+    const requestingEmployees = employeeRows.slice(1).filter(
+      (row) =>
+        getColumn(row, employeeHeaders, "FirebaseUID") ===
+        decodedToken.uid
+    );
 
-    if (!hasAccess) {
-      const requestingEmployee = employeeRows.slice(1).find(
-        (row) =>
-          getColumn(row, employeeHeaders, "FirebaseUID") ===
-          decodedToken.uid
-      );
-
-      if (
-        requestingEmployee &&
-        isActive(
-          getColumn(
-            requestingEmployee,
-            employeeHeaders,
-            "AccountStatus"
-          )
-        ) &&
-        AUTHORIZED_DEPARTMENTS.has(
-          getColumn(
-            requestingEmployee,
-            employeeHeaders,
-            "DepartmentID"
-          )
-        )
-      ) {
-        hasAccess = true;
-      }
+    if (requestingEmployees.length !== 1) {
+      return response(403, {
+        error: "Your account could not be uniquely matched to an employee record.",
+      });
     }
+
+    const requestingEmployee = requestingEmployees[0];
+
+    if (
+      !isActive(
+        getColumn(requestingEmployee, employeeHeaders, "AccountStatus")
+      )
+    ) {
+      return response(403, {
+        error: "Your employee account is not active.",
+      });
+    }
+
+    const requestingRoleId = getColumn(
+      requestingEmployee,
+      employeeHeaders,
+      "RoleID"
+    );
+    const requestingRole = roleRows.slice(1).find(
+      (row) => getColumn(row, roleHeaders, "RoleID") === requestingRoleId
+    );
+    const isAdministrator =
+      getColumn(requestingRole, roleHeaders, "RoleName").toLowerCase() ===
+      "administrator";
+
+    const hasAccess =
+      isAdministrator ||
+      AUTHORIZED_DEPARTMENTS.has(
+        getColumn(requestingEmployee, employeeHeaders, "DepartmentID")
+      );
 
     if (!hasAccess) {
       return response(403, {
@@ -203,16 +214,6 @@ export const handler = async (event) => {
     }
 
     // Find the employee's current system role.
-    const roleRows = await getSheetRows("'Roles'!A1:E");
-
-    if (!roleRows.length) {
-      return response(500, {
-        error: "The Roles worksheet could not be loaded.",
-      });
-    }
-
-    const roleHeaders = roleRows[0];
-
     const targetRole = roleRows.slice(1).find(
       (row) =>
         getColumn(row, roleHeaders, "RoleID") === targetRoleId
