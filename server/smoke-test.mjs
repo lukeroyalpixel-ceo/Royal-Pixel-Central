@@ -100,6 +100,24 @@ try {
   assert(unknownApiResponse.status === 404, "Unknown API endpoint did not return 404.");
   assert(unknownApi.success === false, "Unknown API endpoint returned an unexpected payload.");
 
+  const oversizedBodyResponse = await fetch(
+    baseUrl + "/.netlify/functions/get-application-departments",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "x".repeat(12 * 1024 * 1024 + 1),
+    }
+  );
+  const oversizedBody = await oversizedBodyResponse.json();
+  assert(
+    oversizedBodyResponse.status === 413,
+    "Oversized API request did not return 413."
+  );
+  assert(
+    oversizedBody.success === false,
+    "Oversized API request returned an unexpected payload."
+  );
+
   const invalidMethodResponse = await fetch(baseUrl + "/", { method: "POST" });
   assert(
     invalidMethodResponse.status === 405,
@@ -107,7 +125,7 @@ try {
   );
 
   process.stdout.write(
-    "Smoke tests passed: health, frontend, asset delivery, SPA routing, HEAD handling, missing assets, path traversal protection, API 404, and method handling.\n"
+    "Smoke tests passed: health, frontend, asset delivery, SPA routing, HEAD handling, missing assets, path traversal protection, API 404, oversized request handling, and method handling.\n"
   );
 } finally {
   child.kill("SIGTERM");
