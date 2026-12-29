@@ -99,6 +99,15 @@ try {
   const unknownApi = await unknownApiResponse.json();
   assert(unknownApiResponse.status === 404, "Unknown API endpoint did not return 404.");
   assert(unknownApi.success === false, "Unknown API endpoint returned an unexpected payload.");
+  assert(
+    unknownApiResponse.headers.get("cache-control") === "no-store",
+    "API responses did not include the no-store cache policy."
+  );
+  assert(
+    unknownApiResponse.headers.get("referrer-policy") ===
+      "strict-origin-when-cross-origin",
+    "API responses did not include the expected referrer policy."
+  );
 
   const oversizedBodyResponse = await fetch(
     baseUrl + "/.netlify/functions/get-application-departments",
