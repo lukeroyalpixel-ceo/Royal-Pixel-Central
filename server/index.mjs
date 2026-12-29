@@ -265,28 +265,86 @@ async function serveStaticFile(request, response, requestUrl) {
   createReadStream(targetPath).pipe(response);
 }
 
-const server = createServer(async (request, response) => {
-  // The handlers do not need the incoming Host header to resolve paths.
-  // Use a fixed base URL so an untrusted Host value cannot influence URL parsing.
-  const requestUrl = new URL(request.url || "/", "http://localhost");
+const server = createServer(
+  {
+    maxHeaderSize: 16 * 1024,
+  },
+  async (request, response) => {
+    try {
+      // The handlers do not need the incoming Host header to resolve paths.
+      // Use a fixed base URL so an untrusted Host value cannot influence URL parsing.
+      const requestUrl = new URL(request.url || "/", "http://localhost");
 
-  if (requestUrl.pathname === "/health") {
-    sendJson(response, 200, {
-      status: "ok",
-      service: "Royal Pixel Central",
-    });
-    return;
+      if (requestUrl.pathname === "/health") {
+        sendJson(response, 200, {
+          status: "ok",
+          service: "Royal Pixel Central",
+        });
+        return;
+      }
+
+      if (requestUrl.pathname.startsWith(API_PREFIX)) {
+        await handleFunctionRequest(request, response, requestUrl);
+        return;
+      }
+
+      await serveStaticFile(request, response, requestUrl);
+    } catch (error) {
+      console.error("Unhandled HTTP request error:", error);
+
+      if (!response.headersSent) {
+        sendJson(response, 400, {
+          success: false,
+          error: "The request could not be processed.",
+        });
+      } else {
+        response.destroy();
+      }
+    }
   }
+);
 
-  if (requestUrl.pathname.startsWith(API_PREFIX)) {
-    await handleFunctionRequest(request, response, requestUrl);
-    return;
-  }
-
-  await serveStaticFile(request, response, requestUrl);
-});
+// Set explicit limits for slow or oversized HTTP requests.
+server.headersTimeout = 20_000;
+server.requestTimeout = 120_000;
+server.keepAliveTimeout = 5_000;
+server.maxHeadersCount = 100;
+server.maxRequestsPerSocket = 1_000;
 
 const port = Number(process.env.PORT) || 3000;
 server.listen(port, "0.0.0.0", () => {
   console.log("Royal Pixel Central server listening on port " + port + ".");
 });
+
+// Allow Plesk and other process managers to stop the app cleanly.
+let isShuttingDown = false;
+
+function shutDown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
+  console.log("Received " + signal + "; shutting down gracefully.");
+
+  const forceShutdown = setTimeout(() => {
+    console.error("Graceful shutdown timed out; closing remaining connections.");
+    server.closeAllConnections();
+    process.exit(1);
+  }, 10_000);
+
+  forceShutdown.unref();
+
+  server.close((error) => {
+    clearTimeout(forceShutdown);
+
+    if (error) {
+      console.error("Server shutdown failed:", error);
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log("Royal Pixel Central server stopped.");
+  });
+}
+
+process.on("SIGTERM", () => shutDown("SIGTERM"));
+process.on("SIGINT", () => shutDown("SIGINT"));
