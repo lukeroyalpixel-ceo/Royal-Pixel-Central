@@ -125,25 +125,60 @@ export const handler = async (event) => {
       (role) =>
         normalize(role.RoleID) === normalize(requestingEmployee.RoleID)
     );
+    const requesterDepartmentMatches = departments.filter(
+      (department) =>
+        normalize(department.DepartmentID) ===
+        normalize(requestingEmployee.DepartmentID)
+    );
 
-    if (requesterRoleMatches.length !== 1) {
+    if (
+      requesterRoleMatches.length !== 1 ||
+      requesterDepartmentMatches.length !== 1
+    ) {
       return jsonResponse(403, {
-        error: "Your current system role could not be uniquely verified.",
+        error: "Your current role and department could not be uniquely verified.",
       });
     }
 
+    const departmentIdCounts = new Map();
+    for (const department of departments) {
+      const departmentId = normalize(department.DepartmentID);
+      if (!departmentId) continue;
+      departmentIdCounts.set(
+        departmentId,
+        (departmentIdCounts.get(departmentId) || 0) + 1
+      );
+    }
+
+    const roleIdCounts = new Map();
+    for (const role of roles) {
+      const roleId = normalize(role.RoleID);
+      if (!roleId) continue;
+      roleIdCounts.set(roleId, (roleIdCounts.get(roleId) || 0) + 1);
+    }
+
     const departmentMap = new Map(
-      departments.map((department) => [
-        normalize(department.DepartmentID),
-        normalize(department.DepartmentName),
-      ])
+      departments
+        .filter((department) => {
+          const id = normalize(department.DepartmentID);
+          return id && departmentIdCounts.get(id) === 1;
+        })
+        .map((department) => [
+          normalize(department.DepartmentID),
+          normalize(department.DepartmentName),
+        ])
     );
 
     const roleMap = new Map(
-      roles.map((role) => [
-        normalize(role.RoleID),
-        normalize(role.RoleName),
-      ])
+      roles
+        .filter((role) => {
+          const id = normalize(role.RoleID);
+          return id && roleIdCounts.get(id) === 1;
+        })
+        .map((role) => [
+          normalize(role.RoleID),
+          normalize(role.RoleName),
+        ])
     );
 
     // Determine permissions from the employee's current database record.
