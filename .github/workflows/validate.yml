@@ -34,6 +34,9 @@ jobs:
           node --check server/index.mjs
           find netlify/functions -type f -name '*.mjs' -print0 | xargs -0 -n1 node --check
 
+      - name: Lint frontend and backend source
+        run: npm run lint
+
       - name: Build frontend
         run: npm run build
 
