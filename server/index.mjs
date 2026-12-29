@@ -60,6 +60,7 @@ function sendJson(response, statusCode, payload) {
     "Pragma": "no-cache",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
   });
   response.end(JSON.stringify(payload));
 }
@@ -160,6 +161,7 @@ async function handleFunctionRequest(request, response, requestUrl) {
       "strict-origin-when-cross-origin"
     );
     response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("X-Frame-Options", "DENY");
 
     if (statusCode === 204 || statusCode === 304) {
       response.writeHead(statusCode);
@@ -262,6 +264,7 @@ async function serveStaticFile(request, response, requestUrl) {
     "Cache-Control": isIndex ? "no-cache" : "public, max-age=3600",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
     "Content-Length": statSync(targetPath).size,
   };
 
