@@ -232,19 +232,29 @@ export async function handler(event) {
       });
     }
 
-    const applicationIndex = applicationRows
-      .slice(1)
-      .findIndex(
-        (row) => normalize(row[0]) === applicationId
-      );
+    const matchingApplicationIndexes = [];
 
-    if (applicationIndex === -1) {
+    applicationRows.slice(1).forEach((row, index) => {
+      if (normalize(row[0]) === applicationId) {
+        matchingApplicationIndexes.push(index);
+      }
+    });
+
+    if (matchingApplicationIndexes.length === 0) {
       return response(404, {
         success: false,
         error: "Application not found.",
       });
     }
 
+    if (matchingApplicationIndexes.length > 1) {
+      return response(409, {
+        success: false,
+        error: "Duplicate application IDs were found. No changes were made.",
+      });
+    }
+
+    const applicationIndex = matchingApplicationIndexes[0];
     const rowNumber = applicationIndex + 2;
     const existingRow = applicationRows[rowNumber - 1];
 
