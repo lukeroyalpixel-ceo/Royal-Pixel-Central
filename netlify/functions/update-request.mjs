@@ -172,18 +172,31 @@ export const handler = async (event) => {
     const departmentId = normalize(employee.DepartmentID);
     const roleId = normalize(employee.RoleID);
 
-    const department = departments.find(
+    const matchingDepartments = departments.filter(
       (item) =>
         normalize(item.DepartmentID) === departmentId
     );
 
-    const role = roles.find(
+    const matchingRoles = roles.filter(
       (item) => normalize(item.RoleID) === roleId
     );
 
-    const normalizedRole = normalize(role?.RoleName).toLowerCase();
+    if (
+      matchingDepartments.length !== 1 ||
+      matchingRoles.length !== 1
+    ) {
+      return jsonResponse(409, {
+        success: false,
+        error: "Your employee role or department could not be verified.",
+      });
+    }
+
+    const department = matchingDepartments[0];
+    const role = matchingRoles[0];
+
+    const normalizedRole = normalize(role.RoleName).toLowerCase();
     const normalizedDepartment = normalize(
-      department?.DepartmentName
+      department.DepartmentName
     ).toLowerCase();
 
     // Only authorized management may review requests.
