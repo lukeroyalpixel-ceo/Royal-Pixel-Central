@@ -196,18 +196,48 @@ export const handler = async (event) => {
       });
     }
 
+    const departmentIdCountsForLookup = new Map();
+    for (const department of departments) {
+      const id = normalize(department.DepartmentID);
+      if (!id) continue;
+      departmentIdCountsForLookup.set(
+        id,
+        (departmentIdCountsForLookup.get(id) || 0) + 1
+      );
+    }
+
+    const roleIdCountsForLookup = new Map();
+    for (const role of roles) {
+      const id = normalize(role.RoleID);
+      if (!id) continue;
+      roleIdCountsForLookup.set(
+        id,
+        (roleIdCountsForLookup.get(id) || 0) + 1
+      );
+    }
+
     const departmentMap = new Map(
-      departments.map((department) => [
-        normalize(department.DepartmentID),
-        normalize(department.DepartmentName),
-      ])
+      departments
+        .filter((department) => {
+          const id = normalize(department.DepartmentID);
+          return id && departmentIdCountsForLookup.get(id) === 1;
+        })
+        .map((department) => [
+          normalize(department.DepartmentID),
+          normalize(department.DepartmentName),
+        ])
     );
 
     const roleMap = new Map(
-      roles.map((role) => [
-        normalize(role.RoleID),
-        normalize(role.RoleName),
-      ])
+      roles
+        .filter((role) => {
+          const id = normalize(role.RoleID);
+          return id && roleIdCountsForLookup.get(id) === 1;
+        })
+        .map((role) => [
+          normalize(role.RoleID),
+          normalize(role.RoleName),
+        ])
     );
 
     const requestingRole = roleMap.get(roleId) || "";
