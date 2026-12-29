@@ -238,16 +238,46 @@ export const handler = async (event) => {
     const projectId = `PRJ-${randomUUID()}`;
     const timestamp = new Date().toISOString();
 
-    await appendSheetRow("'Projects'!A:H", [
-      projectId,
-      projectName,
-      description,
-      status,
-      startDate,
-      targetDate,
-      timestamp,
-      timestamp,
-    ]);
+    try {
+      await appendSheetRow("'Projects'!A:H", [
+        projectId,
+        projectName,
+        description,
+        status,
+        startDate,
+        targetDate,
+        timestamp,
+        timestamp,
+      ]);
+    } catch (sheetError) {
+      // Sheets may save the project even when the request times out.
+      // Verify its generated ID before reporting a failed creation.
+      try {
+        const projectIdRows = await getSheetRows("'Projects'!A:A");
+        const projectWasSaved = projectIdRows
+          .slice(1)
+          .some((row) => normalize(row[0]) === projectId);
+
+        if (projectWasSaved) {
+          console.warn(
+            "Project row was saved despite the spreadsheet request error; continuing:",
+            projectId
+          );
+        } else {
+          throw sheetError;
+        }
+      } catch (verificationError) {
+        if (verificationError === sheetError) {
+          throw sheetError;
+        }
+
+        console.error(
+          "Unable to verify project spreadsheet save outcome:",
+          verificationError
+        );
+        throw sheetError;
+      }
+    }
 
     return jsonResponse(201, {
       success: true,
