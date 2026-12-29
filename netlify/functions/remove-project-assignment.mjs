@@ -153,16 +153,25 @@ export const handler = async (event) => {
     }
 
     // Verify project management permissions.
-    const requesterRole = roles.find(
-      (role) =>
-        normalize(role.RoleID) === normalize(requester.RoleID)
+    const requesterRoleMatches = roles.filter(
+      (role) => normalize(role.RoleID) === normalize(requester.RoleID)
+    );
+    const requesterDepartmentMatches = departments.filter(
+      (department) =>
+        normalize(department.DepartmentID) === normalize(requester.DepartmentID)
     );
 
-    const requesterDepartment = departments.find(
-      (department) =>
-        normalize(department.DepartmentID) ===
-        normalize(requester.DepartmentID)
-    );
+    if (
+      requesterRoleMatches.length !== 1 ||
+      requesterDepartmentMatches.length !== 1
+    ) {
+      return jsonResponse(403, {
+        error: "Your current role and department could not be uniquely verified.",
+      });
+    }
+
+    const requesterRole = requesterRoleMatches[0];
+    const requesterDepartment = requesterDepartmentMatches[0];
 
     const roleName = normalize(
       requesterRole?.RoleName
