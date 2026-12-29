@@ -317,12 +317,13 @@ export const handler = async (event) => {
       sheetUpdated: false,
     };
 
+    rollbackContext.claimsUpdated = true;
+
     await adminAuth.setCustomUserClaims(targetUid, {
       ...originalClaims,
       mustChangePassword: true,
       mustChangePasswordAt,
     });
-    rollbackContext.claimsUpdated = true;
 
     while (employeeRow.length < employeeHeaders.length) {
       employeeRow.push("");
