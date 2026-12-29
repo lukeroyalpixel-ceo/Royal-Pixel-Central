@@ -43,7 +43,7 @@ async function waitForServer() {
   throw new Error("Server did not become ready.\n" + childOutput);
 }
 
-async function assert(condition, message) {
+function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
@@ -52,32 +52,63 @@ try {
 
   const healthResponse = await fetch(baseUrl + "/health");
   const health = await healthResponse.json();
-  await assert(healthResponse.status === 200, "Health endpoint did not return 200.");
-  await assert(health.status === "ok", "Health endpoint returned an unexpected payload.");
+  assert(healthResponse.status === 200, "Health endpoint did not return 200.");
+  assert(health.status === "ok", "Health endpoint returned an unexpected payload.");
 
   const pageResponse = await fetch(baseUrl + "/");
   const page = await pageResponse.text();
-  await assert(pageResponse.status === 200, "Frontend route did not return 200.");
-  await assert(page.includes("<html") || page.includes("<!doctype html"), "Frontend response is not HTML.");
+  assert(pageResponse.status === 200, "Frontend route did not return 200.");
+  assert(
+    page.includes("<html") || page.includes("<!doctype html"),
+    "Frontend response is not HTML."
+  );
 
-  const assetMatch = page.match(/(?:src|href)="([^"]+\.(?:js|css))"/);
-  await assert(Boolean(assetMatch), "Built frontend did not include a JS or CSS asset.");
+  const assetMatch = page.match(/(?:src|href)="([^"]+\\.(?:js|css))"/);
+  assert(Boolean(assetMatch), "Built frontend did not include a JS or CSS asset.");
 
   const assetPath = assetMatch[1].startsWith("http")
     ? assetMatch[1]
     : new URL(assetMatch[1], baseUrl).href;
   const assetResponse = await fetch(assetPath);
-  await assert(assetResponse.status === 200, "Built frontend asset did not return 200.");
+  assert(assetResponse.status === 200, "Built frontend asset did not return 200.");
 
-  const unknownApiResponse = await fetch(baseUrl + "/.netlify/functions/not-a-real-endpoint");
+  const appRouteResponse = await fetch(baseUrl + "/dashboard");
+  const appRoute = await appRouteResponse.text();
+  assert(appRouteResponse.status === 200, "Client-side app route did not return 200.");
+  assert(
+    appRoute.includes("<html") || appRoute.includes("<!doctype html"),
+    "Client-side app route did not receive the frontend document."
+  );
+
+  const headResponse = await fetch(baseUrl + "/", { method: "HEAD" });
+  assert(headResponse.status === 200, "HEAD request for frontend did not return 200.");
+  assert((await headResponse.text()) === "", "HEAD request unexpectedly returned a body.");
+
+  const missingAssetResponse = await fetch(baseUrl + "/assets/does-not-exist.js");
+  assert(missingAssetResponse.status === 404, "Missing frontend asset did not return 404.");
+
+  const traversalResponse = await fetch(baseUrl + "/%2e%2e%2fpackage.json");
+  assert(
+    traversalResponse.status === 403,
+    "Encoded path traversal was not blocked."
+  );
+
+  const unknownApiResponse = await fetch(
+    baseUrl + "/.netlify/functions/not-a-real-endpoint"
+  );
   const unknownApi = await unknownApiResponse.json();
-  await assert(unknownApiResponse.status === 404, "Unknown API endpoint did not return 404.");
-  await assert(unknownApi.success === false, "Unknown API endpoint returned an unexpected payload.");
+  assert(unknownApiResponse.status === 404, "Unknown API endpoint did not return 404.");
+  assert(unknownApi.success === false, "Unknown API endpoint returned an unexpected payload.");
 
   const invalidMethodResponse = await fetch(baseUrl + "/", { method: "POST" });
-  await assert(invalidMethodResponse.status === 405, "Static route accepted an unsupported HTTP method.");
+  assert(
+    invalidMethodResponse.status === 405,
+    "Static route accepted an unsupported HTTP method."
+  );
 
-  process.stdout.write("Smoke tests passed: health, frontend, asset delivery, API 404, and method handling.\n");
+  process.stdout.write(
+    "Smoke tests passed: health, frontend, asset delivery, SPA routing, HEAD handling, missing assets, path traversal protection, API 404, and method handling.\n"
+  );
 } finally {
   child.kill("SIGTERM");
   await Promise.race([
