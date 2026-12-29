@@ -391,14 +391,20 @@ export async function handler(event) {
             cleanupError
           );
         }
-      } else if (applicationWasSaved) {
-        console.warn(
-          "Application row was saved despite the spreadsheet request error; retaining uploaded document.",
-          applicationId
-        );
+
+        throw sheetError;
       }
 
-      throw sheetError;
+      if (applicationWasSaved) {
+        console.warn(
+          "Application row was saved despite the spreadsheet request error; continuing:",
+          applicationId
+        );
+      } else {
+        // If verification itself failed, retain the uploaded document and
+        // report the original error rather than risk an orphaned file.
+        throw sheetError;
+      }
     }
 
     const notificationSent =
