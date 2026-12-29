@@ -123,17 +123,19 @@ export const handler = async (event) => {
       });
     }
 
-    // Determine Administrator status from the current Roles worksheet.
-    const roleMap = new Map(
-      roles.map((role) => [
-        normalize(role.RoleID),
-        normalize(role.RoleName),
-      ])
+    // Determine Administrator status only when the role ID is unique.
+    const roleMatches = roles.filter(
+      (role) =>
+        normalize(role.RoleID) === normalize(requestingEmployee.RoleID)
     );
 
-    const currentRole = roleMap.get(
-      normalize(requestingEmployee.RoleID)
-    ) || "";
+    if (roleMatches.length !== 1) {
+      return response(403, {
+        error: "Your current system role could not be uniquely verified.",
+      });
+    }
+
+    const currentRole = normalize(roleMatches[0].RoleName);
 
     const isAdministrator =
       currentRole.toLowerCase() === "administrator";
