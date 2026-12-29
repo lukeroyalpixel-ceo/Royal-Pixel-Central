@@ -165,16 +165,22 @@ export const handler = async (event) => {
       });
     }
 
-    const role = roles.find(
+    const roleMatches = roles.filter(
+      (item) => normalize(item.RoleID) === normalize(requestingEmployee.RoleID)
+    );
+    const departmentMatches = departments.filter(
       (item) =>
-        normalize(item.RoleID) === normalize(requestingEmployee.RoleID)
+        normalize(item.DepartmentID) === normalize(requestingEmployee.DepartmentID)
     );
 
-    const department = departments.find(
-      (item) =>
-        normalize(item.DepartmentID) ===
-        normalize(requestingEmployee.DepartmentID)
-    );
+    if (roleMatches.length !== 1 || departmentMatches.length !== 1) {
+      return jsonResponse(403, {
+        error: "Your current role and department could not be uniquely verified.",
+      });
+    }
+
+    const role = roleMatches[0];
+    const department = departmentMatches[0];
 
     const roleName = normalize(role?.RoleName).toLowerCase();
     const departmentId = normalize(requestingEmployee.DepartmentID);
