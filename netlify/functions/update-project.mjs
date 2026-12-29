@@ -301,19 +301,41 @@ export const handler = async (event) => {
 
     // Update the existing worksheet row.
     // Google Sheets requires a two-dimensional values array.
-    await updateSheetRow(
-      `'Projects'!A${rowNumber}:H${rowNumber}`,
-      [[
-        projectId,
-        projectName,
-        description,
-        status,
-        startDate,
-        targetDate,
-        normalize(existingProject.CreatedAt),
-        updatedAt,
-      ]]
-    );
+    const updatedProjectRow = [
+      projectId,
+      projectName,
+      description,
+      status,
+      startDate,
+      targetDate,
+      normalize(existingProject.CreatedAt),
+      updatedAt,
+    ];
+
+    try {
+      await updateSheetRow(
+        `'Projects'!A${rowNumber}:H${rowNumber}`,
+        [updatedProjectRow]
+      );
+    } catch (sheetError) {
+      try {
+        const latestRows = await getSheetRows("'Projects'!A1:H");
+        const matchingRows = latestRows.slice(1).filter(
+          (row) => normalize(row[0]) === projectId
+        );
+        const updateWasSaved =
+          matchingRows.length === 1 &&
+          updatedProjectRow.every(
+            (value, index) => normalize(matchingRows[0][index]) === normalize(value)
+          );
+        if (!updateWasSaved) throw sheetError;
+        console.warn("Project update was saved despite the spreadsheet request error; continuing:", projectId);
+      } catch (verificationError) {
+        if (verificationError === sheetError) throw sheetError;
+        console.error("Unable to verify project update outcome:", verificationError);
+        throw sheetError;
+      }
+    }
 
     return jsonResponse(200, {
       success: true,
