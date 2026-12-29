@@ -128,10 +128,18 @@ export const handler = async (event) => {
       (role) =>
         normalize(role.RoleID) === normalize(requestingEmployee.RoleID)
     );
+    const departmentMatches = departments.filter(
+      (department) =>
+        normalize(department.DepartmentID) ===
+        normalize(requestingEmployee.DepartmentID)
+    );
 
-    if (roleMatches.length !== 1) {
+    if (
+      roleMatches.length !== 1 ||
+      departmentMatches.length !== 1
+    ) {
       return response(403, {
-        error: "Your current system role could not be uniquely verified.",
+        error: "Your current role and department could not be uniquely verified.",
       });
     }
 
@@ -153,29 +161,55 @@ export const handler = async (event) => {
       });
     }
 
-    // Return active departments.
+    const departmentIdCounts = new Map();
+    for (const department of departments) {
+      const id = normalize(department.DepartmentID);
+      if (!id) continue;
+      departmentIdCounts.set(id, (departmentIdCounts.get(id) || 0) + 1);
+    }
+
+    const roleIdCounts = new Map();
+    for (const role of roles) {
+      const id = normalize(role.RoleID);
+      if (!id) continue;
+      roleIdCounts.set(id, (roleIdCounts.get(id) || 0) + 1);
+    }
+
+    // Return only active records with unambiguous IDs.
     const activeDepartments = departments
-      .filter((department) => isActive(department.IsActive))
+      .filter((department) => {
+        const id = normalize(department.DepartmentID);
+        return (
+          isActive(department.IsActive) &&
+          id &&
+          departmentIdCounts.get(id) === 1
+        );
+      })
       .map((department) => ({
         id: normalize(department.DepartmentID),
         name: normalize(department.DepartmentName),
       }))
-      .filter((department) => department.id && department.name);
+      .filter((department) => department.name);
 
-    // Return active roles.
     // Only Administrators may see or assign the Administrator role.
     const activeRoles = roles
-      .filter((role) => isActive(role.IsActive))
+      .filter((role) => {
+        const id = normalize(role.RoleID);
+        return (
+          isActive(role.IsActive) &&
+          id &&
+          roleIdCounts.get(id) === 1
+        );
+      })
       .filter((role) => {
         const roleName = normalize(role.RoleName).toLowerCase();
-
         return isAdministrator || roleName !== "administrator";
       })
       .map((role) => ({
         id: normalize(role.RoleID),
         name: normalize(role.RoleName),
       }))
-      .filter((role) => role.id && role.name);
+      .filter((role) => role.name);
 
     return response(200, {
       success: true,
