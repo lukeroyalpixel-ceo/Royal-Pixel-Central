@@ -58,6 +58,8 @@ export const handler = async (event) => {
     });
   }
 
+  let rollbackContext = null;
+
   try {
     const authorization =
       event.headers?.authorization ||
@@ -192,6 +194,16 @@ export const handler = async (event) => {
       });
     }
 
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return response(400, {
+        error: "Password reset data must be a valid object.",
+      });
+    }
+
     const employeeId = String(body.employeeId || "").trim();
 
     if (!employeeId) {
@@ -286,27 +298,32 @@ export const handler = async (event) => {
     }
 
     const targetUser = await adminAuth.getUser(targetUid);
-
+    const originalClaims = targetUser.customClaims || {};
+    const originalEmployeeRow = [...employeeRow];
     const temporaryPassword = generateTemporaryPassword();
-
-    // Set the temporary password in Firebase.
-    await adminAuth.updateUser(targetUid, {
-      password: temporaryPassword,
-    });
-
-    // Set the marker AFTER the password reset.
-    // A subsequent password update must be newer than this timestamp.
     const mustChangePasswordAt = Date.now();
+    const sheetRowNumber = employeeIndex + 1;
 
-    const existingClaims = targetUser.customClaims || {};
+    // Save rollback information before changing either system. The temporary
+    // password is applied last so a failed Sheets write cannot silently
+    // replace the employee's password without returning the new credential.
+    rollbackContext = {
+      targetUid,
+      originalClaims,
+      originalEmployeeRow,
+      sheetRowNumber,
+      headerCount: employeeHeaders.length,
+      claimsUpdated: false,
+      sheetUpdated: false,
+    };
 
     await adminAuth.setCustomUserClaims(targetUid, {
-      ...existingClaims,
+      ...originalClaims,
       mustChangePassword: true,
       mustChangePasswordAt,
     });
+    rollbackContext.claimsUpdated = true;
 
-    // Update the employee worksheet.
     while (employeeRow.length < employeeHeaders.length) {
       employeeRow.push("");
     }
@@ -319,12 +336,19 @@ export const handler = async (event) => {
       employeeHeaders.indexOf("UpdatedAt")
     ] = new Date().toISOString();
 
-    const sheetRowNumber = employeeIndex + 1;
-
     await updateSheetRow(
       `'Employees'!A${sheetRowNumber}:N${sheetRowNumber}`,
       [employeeRow.slice(0, employeeHeaders.length)]
     );
+    rollbackContext.sheetUpdated = true;
+
+    // Apply the temporary password only after the account marker and
+    // employee worksheet have both been saved successfully.
+    await adminAuth.updateUser(targetUid, {
+      password: temporaryPassword,
+    });
+
+    rollbackContext = null;
 
     return response(200, {
       success: true,
@@ -341,6 +365,30 @@ export const handler = async (event) => {
       mustChangePassword: true,
     });
   } catch (error) {
+    if (rollbackContext) {
+      try {
+        if (rollbackContext.sheetUpdated) {
+          const lastColumn = "N";
+          await updateSheetRow(
+            `'Employees'!A${rollbackContext.sheetRowNumber}:${lastColumn}${rollbackContext.sheetRowNumber}`,
+            [rollbackContext.originalEmployeeRow.slice(0, rollbackContext.headerCount)]
+          );
+        }
+
+        if (rollbackContext.claimsUpdated) {
+          await adminAuth.setCustomUserClaims(
+            rollbackContext.targetUid,
+            rollbackContext.originalClaims
+          );
+        }
+      } catch (rollbackError) {
+        console.error(
+          "Password reset rollback failed:",
+          rollbackError.message
+        );
+      }
+    }
+
     console.error("Employee password reset failed:", error.message);
 
     if (
