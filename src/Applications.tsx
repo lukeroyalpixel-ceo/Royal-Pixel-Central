@@ -33,6 +33,11 @@ interface Application {
   interviewDate: string;
   assignedInterviewer: string;
   interviewNotes: string;
+  ageGroup: string;
+  emailAddress: string;
+  whyJoin: string;
+  resumeOrReferencesUrl: string;
+  additionalInformation: string;
 }
 
 type ApplicationStatus =
@@ -970,6 +975,18 @@ function Applications() {
                   {selectedApplication.departmentName || "Unassigned"}
                 </div>
                 <div>
+                  <strong>Age Group:</strong>{" "}
+                  {selectedApplication.ageGroup || "Not provided"}
+                </div>
+                <div>
+                  <strong>Email Address:</strong>{" "}
+                  {selectedApplication.emailAddress ? (
+                    <a href={`mailto:${selectedApplication.emailAddress}`}>
+                      {selectedApplication.emailAddress}
+                    </a>
+                  ) : "Not provided"}
+                </div>
+                <div>
                   <strong>Submitted:</strong>{" "}
                   {formatDate(selectedApplication.submittedAt)}
                 </div>
@@ -982,6 +999,52 @@ function Applications() {
                     <strong>Last Updated By:</strong>{" "}
                     {selectedApplication.reviewedBy}
                   </div>
+                )}
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: "14px",
+                borderRadius: "9px",
+                background: "rgba(148, 163, 184, 0.10)",
+                marginBottom: "20px",
+                display: "grid",
+                gap: "14px",
+              }}
+            >
+              <div>
+                <strong style={{ display: "block", marginBottom: "7px" }}>
+                  Why They Want to Join
+                </strong>
+                <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
+                  {selectedApplication.whyJoin || "No response provided."}
+                </p>
+              </div>
+
+              <div>
+                <strong style={{ display: "block", marginBottom: "7px" }}>
+                  Additional Information
+                </strong>
+                <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
+                  {selectedApplication.additionalInformation || "No additional information provided."}
+                </p>
+              </div>
+
+              <div>
+                <strong style={{ display: "block", marginBottom: "7px" }}>
+                  Resume, CV, or References
+                </strong>
+                {selectedApplication.resumeOrReferencesUrl ? (
+                  <a
+                    href={selectedApplication.resumeOrReferencesUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open applicant document
+                  </a>
+                ) : (
+                  <span>No document link available.</span>
                 )}
               </div>
             </div>
