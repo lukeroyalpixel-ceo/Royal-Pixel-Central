@@ -177,6 +177,17 @@ export async function handler(event) {
       });
     }
 
+    if (
+      !requestData ||
+      typeof requestData !== "object" ||
+      Array.isArray(requestData)
+    ) {
+      return response(400, {
+        success: false,
+        error: "Application data must be a valid object.",
+      });
+    }
+
     const applicantName = normalize(
       requestData.fullName
     );
