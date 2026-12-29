@@ -315,6 +315,7 @@ export const handler = async (event) => {
       headerCount: employeeHeaders.length,
       claimsUpdated: false,
       sheetUpdated: false,
+      passwordUpdateAttempted: false,
     };
 
     rollbackContext.claimsUpdated = true;
@@ -346,6 +347,11 @@ export const handler = async (event) => {
 
     // Apply the temporary password only after the account marker and
     // employee worksheet have both been saved successfully.
+    // Once this call begins, Firebase may apply the password even if
+    // the client receives a timeout. Preserve the mandatory-change marker
+    // so an administrator can safely issue another reset if needed.
+    rollbackContext.passwordUpdateAttempted = true;
+
     await adminAuth.updateUser(targetUid, {
       password: temporaryPassword,
     });
@@ -367,7 +373,11 @@ export const handler = async (event) => {
       mustChangePassword: true,
     });
   } catch (error) {
-    if (rollbackContext) {
+    if (rollbackContext?.passwordUpdateAttempted) {
+      console.error(
+        "Password reset outcome is ambiguous; preserving the mandatory-change state so the account can be reset again."
+      );
+    } else if (rollbackContext) {
       // Roll back each store independently so one failed compensation
       // does not prevent the other store from being restored.
       if (rollbackContext.sheetUpdated) {
