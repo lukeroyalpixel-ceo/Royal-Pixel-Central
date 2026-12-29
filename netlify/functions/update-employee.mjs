@@ -617,24 +617,33 @@ export const handler = async (event) => {
     console.error("Update employee error:", error.message);
 
     if (rollbackContext) {
-      try {
-        if (rollbackContext.sheetUpdated) {
+      // Restore the worksheet and Firebase independently. A failure in one
+      // compensation must not prevent an attempt to restore the other.
+      if (rollbackContext.sheetUpdated) {
+        try {
           await restoreSheetRow(
             rollbackContext.sheetRowNumber,
             rollbackContext.oldSheetRow,
             rollbackContext.headerCount
           );
+        } catch (rollbackSheetError) {
+          console.error(
+            "Employee worksheet rollback failed:",
+            rollbackSheetError.message
+          );
         }
+      }
 
+      try {
         await restoreFirebaseUser(
           rollbackContext.targetUid,
           rollbackContext.targetUser,
           rollbackContext.oldClaims
         );
-      } catch (rollbackError) {
+      } catch (rollbackFirebaseError) {
         console.error(
-          "Employee update rollback failed:",
-          rollbackError.message
+          "Employee Firebase rollback failed:",
+          rollbackFirebaseError.message
         );
       }
     }
