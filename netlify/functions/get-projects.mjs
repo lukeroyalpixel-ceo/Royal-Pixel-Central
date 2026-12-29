@@ -165,18 +165,42 @@ export const handler = async (event) => {
       });
     }
 
+    const departmentIdCounts = new Map();
+    for (const department of departments) {
+      const id = normalize(department.DepartmentID);
+      if (!id) continue;
+      departmentIdCounts.set(id, (departmentIdCounts.get(id) || 0) + 1);
+    }
+
+    const roleIdCounts = new Map();
+    for (const role of roles) {
+      const id = normalize(role.RoleID);
+      if (!id) continue;
+      roleIdCounts.set(id, (roleIdCounts.get(id) || 0) + 1);
+    }
+
     const departmentMap = new Map(
-      departments.map((department) => [
-        normalize(department.DepartmentID),
-        normalize(department.DepartmentName),
-      ])
+      departments
+        .filter((department) => {
+          const id = normalize(department.DepartmentID);
+          return id && departmentIdCounts.get(id) === 1;
+        })
+        .map((department) => [
+          normalize(department.DepartmentID),
+          normalize(department.DepartmentName),
+        ])
     );
 
     const roleMap = new Map(
-      roles.map((role) => [
-        normalize(role.RoleID),
-        normalize(role.RoleName),
-      ])
+      roles
+        .filter((role) => {
+          const id = normalize(role.RoleID);
+          return id && roleIdCounts.get(id) === 1;
+        })
+        .map((role) => [
+          normalize(role.RoleID),
+          normalize(role.RoleName),
+        ])
     );
 
     const roleName = roleMap.get(roleId) || "";
@@ -198,10 +222,22 @@ export const handler = async (event) => {
 
     const canViewOrganizationProjects = canManageProjects;
 
-    // Build a lookup of active employees.
-    const activeEmployees = employees.filter((employee) =>
-      isActive(employee.AccountStatus)
-    );
+    // Only use employee IDs that identify exactly one worksheet record.
+    const employeeIdCounts = new Map();
+    for (const employee of employees) {
+      const id = normalize(employee.EmployeeID);
+      if (!id) continue;
+      employeeIdCounts.set(id, (employeeIdCounts.get(id) || 0) + 1);
+    }
+
+    const activeEmployees = employees.filter((employee) => {
+      const id = normalize(employee.EmployeeID);
+      return (
+        id &&
+        employeeIdCounts.get(id) === 1 &&
+        isActive(employee.AccountStatus)
+      );
+    });
 
     const employeeMap = new Map(
       activeEmployees.map((employee) => [
