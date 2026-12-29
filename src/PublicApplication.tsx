@@ -38,7 +38,7 @@ const initialForm: ApplicationForm = {
   additionalInformation: "",
 };
 
-const MAX_FILE_SIZE = 3 * 1024 * 1024;
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const allowedExtensions = [".pdf", ".doc", ".docx", ".txt"];
 
 const colors = royalPixelTheme.colors;
@@ -172,7 +172,7 @@ function PublicApplication() {
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      setFileError("Your document must be 3 MB or smaller.");
+      setFileError("Your document must be 5 MB or smaller.");
 
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
