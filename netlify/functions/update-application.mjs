@@ -372,10 +372,28 @@ export async function handler(event) {
       interviewNotes,
     ];
 
-    await updateSheetRow(
-      `'Applications'!A${rowNumber}:N${rowNumber}`,
-      [updatedRow]
-    );
+    try {
+      await updateSheetRow(
+        `'Applications'!A${rowNumber}:N${rowNumber}`,
+        [updatedRow]
+      );
+    } catch (sheetError) {
+      try {
+        const latestRows = await getSheetRows("'Applications'!A1:N");
+        const matchingRows = latestRows.slice(1).filter(
+          (row) => normalize(row[0]) === applicationId
+        );
+        const updateWasSaved = matchingRows.length === 1 && updatedRow.every(
+          (value, index) => normalize(matchingRows[0][index]) === normalize(value)
+        );
+        if (!updateWasSaved) throw sheetError;
+        console.warn("Application review was saved despite the spreadsheet request error; continuing:", applicationId);
+      } catch (verificationError) {
+        if (verificationError === sheetError) throw sheetError;
+        console.error("Unable to verify application update outcome:", verificationError);
+        throw sheetError;
+      }
+    }
 
     return response(200, {
       success: true,
