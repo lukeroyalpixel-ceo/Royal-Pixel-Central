@@ -324,7 +324,7 @@ server.keepAliveTimeout = 5_000;
 server.maxHeadersCount = 100;
 server.maxRequestsPerSocket = 1_000;
 
-const port = Number(process.env.PORT) || 3000;
+const port = process.env.PORT || 3000;
 server.listen(port, "0.0.0.0", () => {
   console.log("Royal Pixel Central server listening on port " + port + ".");
 });
