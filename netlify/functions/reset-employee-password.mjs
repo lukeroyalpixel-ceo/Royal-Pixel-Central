@@ -147,8 +147,10 @@ export const handler = async (event) => {
       (row) => getColumn(row, roleHeaders, "RoleID") === requestingRoleId
     );
     const isAdministrator =
-      getColumn(requestingRole, roleHeaders, "RoleName").toLowerCase() ===
-      "administrator";
+      requestingRole
+        ? getColumn(requestingRole, roleHeaders, "RoleName").toLowerCase() ===
+          "administrator"
+        : false;
 
     const hasAccess =
       isAdministrator ||
