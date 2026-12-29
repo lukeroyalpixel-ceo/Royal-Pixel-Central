@@ -260,16 +260,48 @@ export const handler = async (event) => {
     const assignedAt = new Date().toISOString();
     const assignedBy = normalize(requester.EmployeeID);
 
-    await appendSheetRow(
-      "'ProjectAssignments'!A:E",
-      [
-        assignmentId,
-        projectId,
-        employeeId,
-        assignedAt,
-        assignedBy,
-      ]
-    );
+    try {
+      await appendSheetRow(
+        "'ProjectAssignments'!A:E",
+        [
+          assignmentId,
+          projectId,
+          employeeId,
+          assignedAt,
+          assignedBy,
+        ]
+      );
+    } catch (sheetError) {
+      // A timeout can occur after Google Sheets has appended the assignment.
+      // Check the generated ID so the client is not told to retry a saved one.
+      try {
+        const assignmentIdRows = await getSheetRows(
+          "'ProjectAssignments'!A:A"
+        );
+        const assignmentWasSaved = assignmentIdRows
+          .slice(1)
+          .some((row) => normalize(row[0]) === assignmentId);
+
+        if (assignmentWasSaved) {
+          console.warn(
+            "Project assignment was saved despite the spreadsheet request error; continuing:",
+            assignmentId
+          );
+        } else {
+          throw sheetError;
+        }
+      } catch (verificationError) {
+        if (verificationError === sheetError) {
+          throw sheetError;
+        }
+
+        console.error(
+          "Unable to verify project assignment save outcome:",
+          verificationError
+        );
+        throw sheetError;
+      }
+    }
 
     return jsonResponse(201, {
       success: true,
