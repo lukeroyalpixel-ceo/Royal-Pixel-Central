@@ -134,6 +134,14 @@ try {
     oversizedBody.success === false,
     "Oversized API request returned an unexpected payload."
   );
+  assert(
+    oversizedBodyResponse.headers.get("x-frame-options") === "DENY",
+    "Oversized API errors did not include anti-framing protection."
+  );
+  assert(
+    oversizedBodyResponse.headers.get("cache-control") === "no-store",
+    "Oversized API errors did not include the no-store cache policy."
+  );
 
   const invalidMethodResponse = await fetch(baseUrl + "/", { method: "POST" });
   assert(
