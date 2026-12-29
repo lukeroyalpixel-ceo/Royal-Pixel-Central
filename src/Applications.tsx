@@ -20,7 +20,6 @@ import { auth } from "./firebase";
 interface Application {
   applicationId: string;
   applicantName: string;
-  applicantUsername: string;
   positionAppliedFor: string;
   departmentId: string;
   departmentName: string;
@@ -962,10 +961,6 @@ function Applications() {
               </strong>
 
               <div style={{ display: "grid", gap: "8px", fontSize: "13px" }}>
-                <div>
-                  <strong>Username:</strong>{" "}
-                  @{selectedApplication.applicantUsername || "Unknown"}
-                </div>
                 <div>
                   <strong>Position:</strong>{" "}
                   {selectedApplication.positionAppliedFor || "Not specified"}
