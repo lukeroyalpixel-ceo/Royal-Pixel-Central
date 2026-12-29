@@ -266,10 +266,9 @@ async function serveStaticFile(request, response, requestUrl) {
 }
 
 const server = createServer(async (request, response) => {
-  const requestUrl = new URL(
-    request.url || "/",
-    "http://" + (request.headers.host || "localhost")
-  );
+  // The handlers do not need the incoming Host header to resolve paths.
+  // Use a fixed base URL so an untrusted Host value cannot influence URL parsing.
+  const requestUrl = new URL(request.url || "/", "http://localhost");
 
   if (requestUrl.pathname === "/health") {
     sendJson(response, 200, {
