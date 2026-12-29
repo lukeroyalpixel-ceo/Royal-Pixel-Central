@@ -161,6 +161,18 @@ export const handler = async (event) => {
 
     const employee = matchingEmployees[0];
 
+    const employeeId = normalize(employee.EmployeeID);
+    const employeeIdMatches = employees.filter(
+      (item) => normalize(item.EmployeeID) === employeeId
+    );
+
+    if (!employeeId || employeeIdMatches.length !== 1) {
+      return jsonResponse(403, {
+        success: false,
+        error: "Your employee ID could not be uniquely verified.",
+      });
+    }
+
     if (!isActive(employee.AccountStatus)) {
       return jsonResponse(403, {
         success: false,
