@@ -574,6 +574,7 @@ export const handler = async (event) => {
       sheetRowNumber,
       headerCount: employeeHeaders.length,
       sheetUpdated: false,
+      passwordUpdateAttempted: false,
     };
 
     await adminAuth.updateUser(targetUid, firebaseUpdates);
@@ -591,6 +592,10 @@ export const handler = async (event) => {
     // Apply a manually assigned password last. At this point, the
     // mandatory-change flag and timestamp are already stored.
     if (newPassword) {
+      // Firebase may apply the new password even if the request times out.
+      // Preserve the required-change marker when the result is ambiguous.
+      rollbackContext.passwordUpdateAttempted = true;
+
       await adminAuth.updateUser(targetUid, {
         password: newPassword,
       });
@@ -616,7 +621,11 @@ export const handler = async (event) => {
   } catch (error) {
     console.error("Update employee error:", error.message);
 
-    if (rollbackContext) {
+    if (rollbackContext?.passwordUpdateAttempted) {
+      console.error(
+        "Employee password update outcome is ambiguous; preserving the mandatory-change state."
+      );
+    } else if (rollbackContext) {
       // Restore the worksheet and Firebase independently. A failure in one
       // compensation must not prevent an attempt to restore the other.
       if (rollbackContext.sheetUpdated) {
