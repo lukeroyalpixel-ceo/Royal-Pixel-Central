@@ -354,6 +354,19 @@ export const handler = async (event) => {
       });
     }
 
+    if (
+      employeeId.length > 100 ||
+      firstName.length > 100 ||
+      lastName.length > 100 ||
+      position.length > 150 ||
+      departmentId.length > 100 ||
+      roleId.length > 100
+    ) {
+      return response(400, {
+        error: "One or more employee fields exceed the allowed length.",
+      });
+    }
+
     if (!validUsername(username)) {
       return response(400, {
         error: "Username must be 3–40 characters and contain only letters, numbers, periods, underscores, or hyphens.",
