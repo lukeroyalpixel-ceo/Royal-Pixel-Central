@@ -198,50 +198,62 @@ export const handler = async (event) => {
     updatedRow[passwordFlagIndex] = "FALSE";
     updatedRow[updatedAtIndex] = new Date().toISOString();
 
-    await updateSheetRow(
-      `'Employees'!A${sheetRowNumber}:N${sheetRowNumber}`,
-      [updatedRow.slice(0, employeeHeaders.length)]
-    );
+    let sheetUpdateAttempted = false;
+    let claimsUpdateAttempted = false;
 
     try {
+      // Mark each operation before awaiting it because a remote write may
+      // succeed even when the client receives a timeout or connection error.
+      sheetUpdateAttempted = true;
+
+      await updateSheetRow(
+        `'Employees'!A${sheetRowNumber}:N${sheetRowNumber}`,
+        [updatedRow.slice(0, employeeHeaders.length)]
+      );
+
       const updatedClaims = { ...claims };
 
       delete updatedClaims.mustChangePassword;
       delete updatedClaims.mustChangePasswordAt;
 
+      claimsUpdateAttempted = true;
+
       await adminAuth.setCustomUserClaims(
         decodedToken.uid,
         updatedClaims
       );
-    } catch (claimError) {
-      // The claims update may have succeeded remotely even if its response
-      // timed out. Restore the original claims and full worksheet row so
-      // the password-change requirement remains consistent across both.
-      try {
-        await adminAuth.setCustomUserClaims(
-          decodedToken.uid,
-          claims
-        );
-      } catch (rollbackClaimsError) {
-        console.error(
-          "Password-change claims rollback failed:",
-          rollbackClaimsError.message
-        );
+    } catch (completionError) {
+      // Restore both stores after either write fails or has an ambiguous
+      // outcome. Each rollback is attempted independently.
+      if (claimsUpdateAttempted) {
+        try {
+          await adminAuth.setCustomUserClaims(
+            decodedToken.uid,
+            claims
+          );
+        } catch (rollbackClaimsError) {
+          console.error(
+            "Password-change claims rollback failed:",
+            rollbackClaimsError.message
+          );
+        }
       }
 
-      try {
-        await updateSheetRow(
-          `'Employees'!A${sheetRowNumber}:N${sheetRowNumber}`,
-          [originalRow.slice(0, employeeHeaders.length)]
-        );
-      } catch (rollbackSheetError) {
-        console.error(
-          "Password-change worksheet rollback failed:",
-          rollbackSheetError.message
-        );
+      if (sheetUpdateAttempted) {
+        try {
+          await updateSheetRow(
+            `'Employees'!A${sheetRowNumber}:N${sheetRowNumber}`,
+            [originalRow.slice(0, employeeHeaders.length)]
+          );
+        } catch (rollbackSheetError) {
+          console.error(
+            "Password-change worksheet rollback failed:",
+            rollbackSheetError.message
+          );
+        }
       }
 
-      throw claimError;
+      throw completionError;
     }
 
     return response(200, {
