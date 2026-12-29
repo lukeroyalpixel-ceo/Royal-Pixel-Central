@@ -351,14 +351,39 @@ export async function handler(event) {
         applicationRow
       );
     } catch (sheetError) {
-      // Avoid leaving an unreferenced private upload when the application
-      // cannot be recorded in the Applications worksheet.
+      // A Sheets request can time out after Google has already saved the row.
+      // Check for the application ID before deleting its uploaded document.
+      let applicationWasSaved = false;
+      let saveOutcomeVerified = false;
+
       try {
-        await deleteApplicantDocument(uploadedDocument.fileId);
-      } catch (cleanupError) {
+        const applicationIdRows = await getSheetRows(
+          "'Applications'!A:A"
+        );
+        applicationWasSaved = applicationIdRows
+          .slice(1)
+          .some((row) => normalize(row[0]) === applicationId);
+        saveOutcomeVerified = true;
+      } catch (verificationError) {
         console.error(
-          "Unable to remove applicant document after spreadsheet failure:",
-          cleanupError
+          "Unable to verify application spreadsheet save outcome; retaining uploaded document:",
+          verificationError
+        );
+      }
+
+      if (saveOutcomeVerified && !applicationWasSaved) {
+        try {
+          await deleteApplicantDocument(uploadedDocument.fileId);
+        } catch (cleanupError) {
+          console.error(
+            "Unable to remove applicant document after spreadsheet failure:",
+            cleanupError
+          );
+        }
+      } else if (applicationWasSaved) {
+        console.warn(
+          "Application row was saved despite the spreadsheet request error; retaining uploaded document.",
+          applicationId
         );
       }
 
