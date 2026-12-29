@@ -65,17 +65,28 @@ function sendJson(response, statusCode, payload) {
 async function readRequestBody(request) {
   const chunks = [];
   let totalBytes = 0;
+  let exceedsLimit = false;
 
+  // Continue consuming the request after the limit is crossed so the
+  // connection remains usable for the 413 response.
   for await (const chunk of request) {
     totalBytes += chunk.length;
 
     if (totalBytes > MAX_REQUEST_BYTES) {
-      const error = new Error("Request body is too large.");
-      error.statusCode = 413;
-      throw error;
+      exceedsLimit = true;
+      chunks.length = 0;
+      continue;
     }
 
-    chunks.push(chunk);
+    if (!exceedsLimit) {
+      chunks.push(chunk);
+    }
+  }
+
+  if (exceedsLimit) {
+    const error = new Error("Request body is too large.");
+    error.statusCode = 413;
+    throw error;
   }
 
   return Buffer.concat(chunks).toString("utf8");
@@ -99,6 +110,10 @@ async function handleFunctionRequest(request, response, requestUrl) {
   }
 
   try {
+    // Read and validate the body before importing a handler. This allows
+    // oversized requests to receive a 413 without initializing app services.
+    const body = await readRequestBody(request);
+
     const functionPath = path.join(
       FUNCTIONS_DIRECTORY,
       functionName + ".mjs"
@@ -109,8 +124,6 @@ async function handleFunctionRequest(request, response, requestUrl) {
     if (typeof handler !== "function") {
       throw new Error("The " + functionName + " endpoint has no handler export.");
     }
-
-    const body = await readRequestBody(request);
     const queryStringParameters = Object.fromEntries(
       requestUrl.searchParams.entries()
     );
