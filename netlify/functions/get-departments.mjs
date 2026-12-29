@@ -113,7 +113,28 @@ export const handler = async (event) => {
       (employee) => isActive(employee.AccountStatus)
     );
 
-    const departmentDirectory = departments.map((department) => {
+    const departmentIdCounts = new Map();
+
+    for (const department of departments) {
+      const departmentId = normalize(department.DepartmentID);
+      if (!departmentId) continue;
+
+      departmentIdCounts.set(
+        departmentId,
+        (departmentIdCounts.get(departmentId) || 0) + 1
+      );
+    }
+
+    // Hide duplicated department IDs rather than merging unrelated records.
+    const departmentDirectory = departments
+      .filter((department) => {
+        const departmentId = normalize(department.DepartmentID);
+        return (
+          departmentId &&
+          departmentIdCounts.get(departmentId) === 1
+        );
+      })
+      .map((department) => {
       const departmentId = normalize(department.DepartmentID);
 
       const departmentEmployees = activeEmployees
