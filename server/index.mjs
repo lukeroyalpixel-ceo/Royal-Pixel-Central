@@ -324,10 +324,21 @@ server.keepAliveTimeout = 5_000;
 server.maxHeadersCount = 100;
 server.maxRequestsPerSocket = 1_000;
 
-const port = process.env.PORT || 3000;
-server.listen(port, "0.0.0.0", () => {
-  console.log("Royal Pixel Central server listening on port " + port + ".");
-});
+const configuredPort = process.env.PORT;
+const port = configuredPort
+  ? (/^\d+$/.test(configuredPort) ? Number(configuredPort) : configuredPort)
+  : 3000;
+
+const onListening = () => {
+  console.log("Royal Pixel Central server listening on " + port + ".");
+};
+
+// Passenger may provide either a numeric TCP port or a Unix socket path.
+if (typeof port === "string") {
+  server.listen(port, onListening);
+} else {
+  server.listen(port, "0.0.0.0", onListening);
+}
 
 // Allow Plesk and other process managers to stop the app cleanly.
 let isShuttingDown = false;
