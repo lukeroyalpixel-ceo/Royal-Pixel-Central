@@ -172,11 +172,23 @@ export async function handler(event) {
       });
     }
 
+    const departmentIdCounts = new Map();
+    for (const department of departments) {
+      const id = normalize(department.DepartmentID);
+      if (!id) continue;
+      departmentIdCounts.set(id, (departmentIdCounts.get(id) || 0) + 1);
+    }
+
     const departmentLookup = new Map(
-      departments.map((department) => [
-        normalize(department.DepartmentID),
-        normalize(department.DepartmentName),
-      ])
+      departments
+        .filter((department) => {
+          const id = normalize(department.DepartmentID);
+          return id && departmentIdCounts.get(id) === 1;
+        })
+        .map((department) => [
+          normalize(department.DepartmentID),
+          normalize(department.DepartmentName),
+        ])
     );
 
     const formattedApplications = applications
