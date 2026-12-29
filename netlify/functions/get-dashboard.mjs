@@ -246,9 +246,22 @@ export const handler = async (event) => {
       isExecutiveOffice ||
       isHumanResources;
 
-    // Build employee lookup information.
+    // Only use employee IDs that identify exactly one worksheet record.
+    const employeeIdCounts = new Map();
+    for (const employee of employees) {
+      const id = normalize(employee.EmployeeID);
+      if (!id) continue;
+      employeeIdCounts.set(id, (employeeIdCounts.get(id) || 0) + 1);
+    }
+
+    const unambiguousEmployees = employees.filter((employee) => {
+      const id = normalize(employee.EmployeeID);
+      return id && employeeIdCounts.get(id) === 1;
+    });
+
+    // Build employee lookup information without silently overwriting duplicate IDs.
     const employeeMap = new Map(
-      employees.map((employee) => [
+      unambiguousEmployees.map((employee) => [
         normalize(employee.EmployeeID),
         {
           employeeId: normalize(employee.EmployeeID),
@@ -265,11 +278,22 @@ export const handler = async (event) => {
       ])
     );
 
-    const activeEmployees = employees.filter((employee) =>
+    const activeEmployees = unambiguousEmployees.filter((employee) =>
       isActive(employee.AccountStatus)
     );
 
+    const departmentIdCounts = new Map();
+    for (const department of departments) {
+      const id = normalize(department.DepartmentID);
+      if (!id) continue;
+      departmentIdCounts.set(id, (departmentIdCounts.get(id) || 0) + 1);
+    }
+
     const departmentNames = departments
+      .filter((department) => {
+        const id = normalize(department.DepartmentID);
+        return id && departmentIdCounts.get(id) === 1;
+      })
       .map((department) => normalize(department.DepartmentName))
       .filter(Boolean);
 
