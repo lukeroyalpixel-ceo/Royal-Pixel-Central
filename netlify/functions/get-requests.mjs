@@ -197,11 +197,15 @@ export const handler = async (event) => {
         const requestEmployeeId = normalize(request.EmployeeID);
         const requestEmployee = employeeMap.get(requestEmployeeId);
 
-        const requestDepartment = departments.find(
+        const requestDepartmentMatches = departments.filter(
           (item) =>
             normalize(item.DepartmentID) ===
             requestEmployee?.departmentId
         );
+        const requestDepartment =
+          requestDepartmentMatches.length === 1
+            ? requestDepartmentMatches[0]
+            : null;
 
         return {
           requestId: normalize(request.RequestID),
