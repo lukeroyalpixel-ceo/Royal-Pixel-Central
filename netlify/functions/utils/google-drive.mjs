@@ -8,11 +8,15 @@ const APPLICATIONS_FOLDER_NAME =
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-const ALLOWED_MIME_TYPES = new Set([
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "text/plain",
+const MIME_BY_EXTENSION = new Map([
+  [".pdf", "application/pdf"],
+  [".doc", "application/msword"],
+  [".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  [".txt", "text/plain"],
+]);
+
+const DOC_BINARY_SIGNATURE = Buffer.from([
+  0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1,
 ]);
 
 function getDriveClient() {
@@ -102,9 +106,23 @@ export async function uploadApplicantDocument({
     cleanBase64 = match[2];
   }
 
-  if (!ALLOWED_MIME_TYPES.has(detectedMimeType)) {
+  const safeFileName = String(fileName)
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .trim()
+    .slice(0, 150);
+
+  const extension = safeFileName
+    .slice(safeFileName.lastIndexOf("."))
+    .toLowerCase();
+
+  const expectedMimeType = MIME_BY_EXTENSION.get(extension);
+
+  if (
+    !expectedMimeType ||
+    expectedMimeType !== detectedMimeType
+  ) {
     throw new Error(
-      "Only PDF, DOC, DOCX, and TXT files are accepted."
+      "The uploaded file name and file type do not match. Please upload a PDF, DOC, DOCX, or TXT file."
     );
   }
 
@@ -129,10 +147,40 @@ export async function uploadApplicantDocument({
     );
   }
 
-  const safeFileName = String(fileName)
-    .replace(/[\\/:*?"<>|]/g, "_")
-    .trim()
-    .slice(0, 150);
+  // Verify file signatures instead of relying only on browser-supplied MIME
+  // metadata, which can be forged by a public form submission.
+  if (detectedMimeType === "application/pdf") {
+    const headerWindow = fileBuffer.subarray(0, Math.min(fileBuffer.length, 1024));
+
+    if (!headerWindow.includes(Buffer.from("%PDF-"))) {
+      throw new Error("The uploaded file is not a valid PDF document.");
+    }
+  } else if (detectedMimeType === "application/msword") {
+    if (
+      fileBuffer.length < DOC_BINARY_SIGNATURE.length ||
+      !fileBuffer.subarray(0, DOC_BINARY_SIGNATURE.length).equals(DOC_BINARY_SIGNATURE)
+    ) {
+      throw new Error("The uploaded file is not a valid DOC document.");
+    }
+  } else if (
+    detectedMimeType ===
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  ) {
+    if (
+      fileBuffer.length < 4 ||
+      fileBuffer[0] !== 0x50 ||
+      fileBuffer[1] !== 0x4b ||
+      ![0x03, 0x05, 0x07].includes(fileBuffer[2]) ||
+      ![0x04, 0x06, 0x08].includes(fileBuffer[3])
+    ) {
+      throw new Error("The uploaded file is not a valid DOCX document.");
+    }
+  } else if (detectedMimeType === "text/plain") {
+    // Plain text may contain tabs and line breaks, but not binary NUL bytes.
+    if (fileBuffer.includes(0)) {
+      throw new Error("The uploaded TXT file contains invalid binary data.");
+    }
+  }
 
   const drive = getDriveClient();
 
