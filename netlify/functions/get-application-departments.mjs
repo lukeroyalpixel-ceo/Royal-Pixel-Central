@@ -69,7 +69,7 @@ export const handler = async (event) => {
       });
     }
 
-    const departments = rows
+    const departmentRows = rows
       .slice(1)
       .filter((row) => isActive(row[isActiveIndex]))
       .map((row) => ({
@@ -79,6 +79,22 @@ export const handler = async (event) => {
       .filter(
         (department) =>
           department.departmentId && department.departmentName
+      );
+
+    const departmentIdCounts = new Map();
+
+    for (const department of departmentRows) {
+      departmentIdCounts.set(
+        department.departmentId,
+        (departmentIdCounts.get(department.departmentId) || 0) + 1
+      );
+    }
+
+    // Do not offer ambiguous department IDs in the public application form.
+    const departments = departmentRows
+      .filter(
+        (department) =>
+          departmentIdCounts.get(department.departmentId) === 1
       )
       .sort((a, b) =>
         a.departmentName.localeCompare(b.departmentName)
