@@ -278,23 +278,57 @@ export const handler = async (event) => {
     }
 
     // Delete only the matching assignment row.
-    await sheets.spreadsheets.batchUpdate({
-      spreadsheetId,
-      requestBody: {
-        requests: [
-          {
-            deleteDimension: {
-              range: {
-                sheetId: assignmentSheet.properties.sheetId,
-                dimension: "ROWS",
-                startIndex: rowIndex,
-                endIndex: rowIndex + 1,
+    const assignmentId = normalize(assignment.AssignmentID);
+
+    try {
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId,
+        requestBody: {
+          requests: [
+            {
+              deleteDimension: {
+                range: {
+                  sheetId: assignmentSheet.properties.sheetId,
+                  dimension: "ROWS",
+                  startIndex: rowIndex,
+                  endIndex: rowIndex + 1,
+                },
               },
             },
-          },
-        ],
-      },
-    });
+          ],
+        },
+      });
+    } catch (deleteError) {
+      // A timeout may occur after the row deletion has committed.
+      // Verify the unique assignment ID before reporting a failure.
+      try {
+        const latestAssignmentRows = await getSheetRows(
+          "'ProjectAssignments'!A1:E"
+        );
+        const assignmentStillExists = latestAssignmentRows
+          .slice(1)
+          .some((row) => normalize(row[0]) === assignmentId);
+
+        if (assignmentStillExists) {
+          throw deleteError;
+        }
+
+        console.warn(
+          "Project assignment was removed despite the spreadsheet request error; continuing:",
+          assignmentId
+        );
+      } catch (verificationError) {
+        if (verificationError === deleteError) {
+          throw deleteError;
+        }
+
+        console.error(
+          "Unable to verify project assignment removal:",
+          verificationError
+        );
+        throw deleteError;
+      }
+    }
 
     return jsonResponse(200, {
       success: true,
