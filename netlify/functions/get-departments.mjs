@@ -109,9 +109,30 @@ export const handler = async (event) => {
       });
     }
 
-    const activeEmployees = employees.filter(
-      (employee) => isActive(employee.AccountStatus)
-    );
+    // Only include employees whose EmployeeID uniquely identifies one
+    // worksheet record. Duplicate or blank IDs must not create duplicate
+    // department members or cause an ambiguous director assignment.
+    const employeeIdCounts = new Map();
+
+    for (const employee of employees) {
+      const employeeId = normalize(employee.EmployeeID);
+      if (!employeeId) continue;
+
+      employeeIdCounts.set(
+        employeeId,
+        (employeeIdCounts.get(employeeId) || 0) + 1
+      );
+    }
+
+    const activeEmployees = employees.filter((employee) => {
+      const employeeId = normalize(employee.EmployeeID);
+
+      return (
+        employeeId &&
+        employeeIdCounts.get(employeeId) === 1 &&
+        isActive(employee.AccountStatus)
+      );
+    });
 
     const departmentIdCounts = new Map();
 
