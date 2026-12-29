@@ -159,14 +159,19 @@ export const handler = async (event) => {
       employeeHeaders,
       "RoleID"
     );
-    const requestingRole = roleRows.slice(1).find(
+    const requestingRoleMatches = roleRows.slice(1).filter(
       (row) => getColumn(row, roleHeaders, "RoleID") === requestingRoleId
     );
+
+    if (requestingRoleMatches.length !== 1) {
+      return response(403, {
+        error: "Your current system role could not be uniquely verified.",
+      });
+    }
+
     const isAdministrator =
-      requestingRole
-        ? getColumn(requestingRole, roleHeaders, "RoleName").toLowerCase() ===
-          "administrator"
-        : false;
+      getColumn(requestingRoleMatches[0], roleHeaders, "RoleName").toLowerCase() ===
+      "administrator";
 
     const hasAccess =
       isAdministrator ||
