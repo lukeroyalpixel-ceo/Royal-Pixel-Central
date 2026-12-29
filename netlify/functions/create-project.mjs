@@ -217,7 +217,9 @@ export const handler = async (event) => {
     ).toLowerCase();
 
     const isAdministrator = roleName === "administrator";
-    const isDirector = roleName === "director";
+    const isDirector =
+      roleName === "director" ||
+      normalize(employee.Position).toLowerCase() === "director";
 
     const isExecutiveOffice =
       departmentId === EXECUTIVE_DEPARTMENT_ID ||
