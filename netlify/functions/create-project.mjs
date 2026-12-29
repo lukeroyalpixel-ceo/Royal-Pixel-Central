@@ -193,16 +193,22 @@ export const handler = async (event) => {
       });
     }
 
-    const role = roles.find(
+    const roleMatches = roles.filter(
+      (item) => normalize(item.RoleID) === normalize(employee.RoleID)
+    );
+    const departmentMatches = departments.filter(
       (item) =>
-        normalize(item.RoleID) === normalize(employee.RoleID)
+        normalize(item.DepartmentID) === normalize(employee.DepartmentID)
     );
 
-    const department = departments.find(
-      (item) =>
-        normalize(item.DepartmentID) ===
-        normalize(employee.DepartmentID)
-    );
+    if (roleMatches.length !== 1 || departmentMatches.length !== 1) {
+      return jsonResponse(403, {
+        error: "Your current role and department could not be uniquely verified.",
+      });
+    }
+
+    const role = roleMatches[0];
+    const department = departmentMatches[0];
 
     const roleName = normalize(role?.RoleName).toLowerCase();
     const departmentId = normalize(employee.DepartmentID);
