@@ -160,11 +160,13 @@ export const handler = async (event) => {
           employee.position.toLowerCase() === "director"
       );
 
-      const director = directors[0] || null;
+      // Do not arbitrarily select one person when multiple directors
+      // are assigned to the same department.
+      const director = directors.length === 1 ? directors[0] : null;
 
-      const members = departmentEmployees.filter(
-        (employee) => employee.employeeId !== director?.employeeId
-      );
+      const members = director
+        ? departmentEmployees.filter((employee) => employee !== director)
+        : departmentEmployees;
 
       return {
         departmentId,
