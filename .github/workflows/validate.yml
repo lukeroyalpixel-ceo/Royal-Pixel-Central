@@ -29,8 +29,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Check server syntax
-        run: node --check server/index.mjs
+      - name: Check server and backend syntax
+        run: |
+          node --check server/index.mjs
+          find netlify/functions -type f -name '*.mjs' -print0 | xargs -0 -n1 node --check
 
       - name: Build frontend
         run: npm run build
