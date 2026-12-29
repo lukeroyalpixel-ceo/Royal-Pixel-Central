@@ -221,7 +221,9 @@ export const handler = async (event) => {
 
     // Determine project permissions.
     const isAdministrator = normalizedRole === "administrator";
-    const isDirector = normalizedRole === "director";
+    const isDirector =
+      normalizedRole === "director" ||
+      normalize(requestingEmployee.Position).toLowerCase() === "director";
 
     const isExecutiveOffice =
       departmentId === EXECUTIVE_DEPARTMENT_ID ||
