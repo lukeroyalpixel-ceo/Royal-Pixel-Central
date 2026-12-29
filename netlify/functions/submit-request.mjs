@@ -335,6 +335,17 @@ export const handler = async (event) => {
       });
     }
 
+    const employeeIdMatches = employees.filter(
+      (item) => normalize(item.EmployeeID) === employeeId
+    );
+
+    if (employeeIdMatches.length !== 1) {
+      return jsonResponse(403, {
+        success: false,
+        error: "Your employee ID could not be uniquely verified.",
+      });
+    }
+
     const employeeName =
       normalize(employee.FullName) ||
       normalize(employee.Name) ||
