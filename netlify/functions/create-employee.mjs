@@ -80,9 +80,6 @@ export const handler = async (event) => {
 
     const decodedToken = await adminAuth.verifyIdToken(token, true);
 
-    const isAdministrator =
-      decodedToken.role === "Administrator";
-
     const [departmentRows, roleRows, employeeRows] =
       await Promise.all([
         getSheetRows("'Departments'!A1:E"),
@@ -131,37 +128,49 @@ export const handler = async (event) => {
       });
     }
 
-    // Administrators always have access.
-    // Other users must be active Executive Office or HR employees.
-    let hasAccess = isAdministrator;
+    // Always authorize from the current Employees and Roles worksheets.
+    // Do not trust a potentially stale Administrator custom claim.
+    const requestingEmployees = employeeRows.slice(1).filter(
+      (row) =>
+        getColumn(row, employeeHeaders, "FirebaseUID") ===
+        decodedToken.uid
+    );
 
-    if (!hasAccess) {
-      const requestingEmployee = employeeRows.slice(1).find(
-        (row) =>
-          getColumn(row, employeeHeaders, "FirebaseUID") ===
-          decodedToken.uid
-      );
-
-      if (
-        requestingEmployee &&
-        isActive(
-          getColumn(
-            requestingEmployee,
-            employeeHeaders,
-            "AccountStatus"
-          )
-        ) &&
-        AUTHORIZED_DEPARTMENTS.has(
-          getColumn(
-            requestingEmployee,
-            employeeHeaders,
-            "DepartmentID"
-          )
-        )
-      ) {
-        hasAccess = true;
-      }
+    if (requestingEmployees.length !== 1) {
+      return response(403, {
+        error: "Your account could not be uniquely matched to an employee record.",
+      });
     }
+
+    const requestingEmployee = requestingEmployees[0];
+
+    if (
+      !isActive(
+        getColumn(requestingEmployee, employeeHeaders, "AccountStatus")
+      )
+    ) {
+      return response(403, {
+        error: "Your employee account is not active.",
+      });
+    }
+
+    const requestingRoleId = getColumn(
+      requestingEmployee,
+      employeeHeaders,
+      "RoleID"
+    );
+    const requestingRole = roleRows.slice(1).find(
+      (row) => getColumn(row, roleHeaders, "RoleID") === requestingRoleId
+    );
+    const isAdministrator =
+      getColumn(requestingRole, roleHeaders, "RoleName").toLowerCase() ===
+      "administrator";
+
+    const hasAccess =
+      isAdministrator ||
+      AUTHORIZED_DEPARTMENTS.has(
+        getColumn(requestingEmployee, employeeHeaders, "DepartmentID")
+      );
 
     if (!hasAccess) {
       return response(403, {
