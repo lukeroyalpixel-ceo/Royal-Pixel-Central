@@ -163,24 +163,36 @@ export const handler = async (event) => {
       isExecutiveOffice ||
       isHumanResources;
 
-    // Build an employee lookup for management request listings.
-    const employeeMap = new Map(
-      employees.map((item) => {
-        const id = normalize(item.EmployeeID);
+    // Build an employee lookup only from unique employee IDs.
+    const employeeIdCounts = new Map();
+    for (const item of employees) {
+      const id = normalize(item.EmployeeID);
+      if (!id) continue;
+      employeeIdCounts.set(id, (employeeIdCounts.get(id) || 0) + 1);
+    }
 
-        return [
-          id,
-          {
-            employeeId: id,
-            username: normalize(item.Username),
-            fullName: [
-              normalize(item.FirstName),
-              normalize(item.LastName),
-            ].filter(Boolean).join(" "),
-            departmentId: normalize(item.DepartmentID),
-          },
-        ];
-      })
+    const employeeMap = new Map(
+      employees
+        .filter((item) => {
+          const id = normalize(item.EmployeeID);
+          return id && employeeIdCounts.get(id) === 1;
+        })
+        .map((item) => {
+          const id = normalize(item.EmployeeID);
+
+          return [
+            id,
+            {
+              employeeId: id,
+              username: normalize(item.Username),
+              fullName: [
+                normalize(item.FirstName),
+                normalize(item.LastName),
+              ].filter(Boolean).join(" "),
+              departmentId: normalize(item.DepartmentID),
+            },
+          ];
+        })
     );
 
     // Employees see only their own requests.
