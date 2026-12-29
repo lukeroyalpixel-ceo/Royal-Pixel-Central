@@ -274,17 +274,22 @@ export async function handler(event) {
       departmentRows
     );
 
-    const department = departments.find(
+    const departmentMatches = departments.filter(
       (item) =>
         normalize(item.DepartmentID) === departmentId
     );
 
-    if (!department) {
+    if (departmentMatches.length !== 1) {
       return response(400, {
         success: false,
-        error: "The selected department could not be found.",
+        error:
+          departmentMatches.length > 1
+            ? "The selected department is ambiguous. Please contact the organization."
+            : "The selected department could not be found.",
       });
     }
+
+    const department = departmentMatches[0];
 
     if (!isDepartmentActive(department.IsActive)) {
       return response(400, {
