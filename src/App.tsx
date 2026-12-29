@@ -535,7 +535,6 @@ function App() {
 
   const canViewAllDisciplinaryRecords =
     permissions?.isAdministrator === true ||
-    permissions?.isDirector === true ||
     permissions?.isExecutiveOffice === true ||
     permissions?.isHumanResources === true;
 
@@ -543,7 +542,13 @@ function App() {
     canViewAllDisciplinaryRecords ||
     (permissions?.isDirector === true && hasAssignedFormalReviews);
 
-  const canAccessReports = canViewAllDisciplinaryRecords;
+  // Directors retain Reports access, while their Disciplinary Records view
+  // remains limited to formal reviews specifically assigned to them.
+  const canAccessReports =
+    permissions?.isAdministrator === true ||
+    permissions?.isDirector === true ||
+    permissions?.isExecutiveOffice === true ||
+    permissions?.isHumanResources === true;
 
   const isManagementUser =
     permissions?.canViewManagementMetrics === true;
