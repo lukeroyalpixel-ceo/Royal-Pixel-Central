@@ -566,12 +566,14 @@ export const handler = async (event) => {
     await adminAuth.updateUser(targetUid, firebaseUpdates);
     await adminAuth.setCustomUserClaims(targetUid, newClaims);
 
+    // Mark the write as potentially applied before awaiting it. Google Sheets
+    // can complete a write even if the client receives a timeout.
+    rollbackContext.sheetUpdated = true;
+
     await updateSheetRow(
       `'Employees'!A${sheetRowNumber}:${columnLetter(employeeHeaders.length)}${sheetRowNumber}`,
       [updatedRow.slice(0, employeeHeaders.length)]
     );
-
-    rollbackContext.sheetUpdated = true;
 
     // Apply a manually assigned password last. At this point, the
     // mandatory-change flag and timestamp are already stored.
