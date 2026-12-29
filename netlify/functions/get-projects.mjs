@@ -156,7 +156,6 @@ export const handler = async (event) => {
       });
     }
     const departmentId = normalize(requestingEmployee.DepartmentID);
-    const departmentId = normalize(requestingEmployee.DepartmentID);
     const roleId = normalize(requestingEmployee.RoleID);
 
     // Resolve roles and departments only from unique IDs.
