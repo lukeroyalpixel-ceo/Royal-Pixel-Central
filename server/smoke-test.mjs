@@ -63,7 +63,7 @@ try {
     "Frontend response is not HTML."
   );
 
-  const assetMatch = page.match(/(?:src|href)="([^"]+\\.(?:js|css))"/);
+  const assetMatch = page.match(/(?:src|href)="([^"]+\.(?:js|css))"/);
   assert(Boolean(assetMatch), "Built frontend did not include a JS or CSS asset.");
 
   const assetPath = assetMatch[1].startsWith("http")
