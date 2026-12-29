@@ -181,20 +181,33 @@ export async function handler(event) {
       });
     }
 
-    const employeeRole = roles.find(
+    const matchingRoles = roles.filter(
       (role) =>
         normalize(role.RoleID) === normalize(employee.RoleID)
     );
 
-    const employeeDepartment = departments.find(
+    const matchingDepartments = departments.filter(
       (department) =>
         normalize(department.DepartmentID) ===
         normalize(employee.DepartmentID)
     );
 
-    const roleName = normalize(employeeRole?.RoleName);
+    if (
+      matchingRoles.length !== 1 ||
+      matchingDepartments.length !== 1
+    ) {
+      return response(409, {
+        success: false,
+        error: "Your employee role or department could not be verified.",
+      });
+    }
+
+    const employeeRole = matchingRoles[0];
+    const employeeDepartment = matchingDepartments[0];
+
+    const roleName = normalize(employeeRole.RoleName);
     const departmentName = normalize(
-      employeeDepartment?.DepartmentName
+      employeeDepartment.DepartmentName
     );
     const position = normalize(employee.Position);
 
