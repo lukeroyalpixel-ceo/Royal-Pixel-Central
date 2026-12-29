@@ -124,28 +124,41 @@ function getFullName(employee) {
 }
 
 function makeEmployeeMap(employees, departmentMap, roleMap) {
+  const employeeIdCounts = new Map();
+
+  for (const employee of employees) {
+    const id = normalize(employee.EmployeeID);
+    if (!id) continue;
+    employeeIdCounts.set(id, (employeeIdCounts.get(id) || 0) + 1);
+  }
+
   return new Map(
-    employees.map((employee) => [
-      normalize(employee.EmployeeID),
-      {
-        employeeId: normalize(employee.EmployeeID),
-        username: normalize(employee.Username),
-        fullName: getFullName(employee),
-        email: normalize(employee.Email),
-        departmentId: normalize(employee.DepartmentID),
-        department:
-          departmentMap.get(
-            normalize(employee.DepartmentID)
-          ) || "Unassigned",
-        position: normalize(employee.Position),
-        role:
-          roleMap.get(normalize(employee.RoleID)) || "Unassigned",
-        accountStatus: normalize(employee.AccountStatus),
-        createdAt: normalize(employee.CreatedAt),
-        updatedAt: normalize(employee.UpdatedAt),
-        lastLogin: normalize(employee.LastLogin),
-      },
-    ])
+    employees
+      .filter((employee) => {
+        const id = normalize(employee.EmployeeID);
+        return id && employeeIdCounts.get(id) === 1;
+      })
+      .map((employee) => [
+        normalize(employee.EmployeeID),
+        {
+          employeeId: normalize(employee.EmployeeID),
+          username: normalize(employee.Username),
+          fullName: getFullName(employee),
+          email: normalize(employee.Email),
+          departmentId: normalize(employee.DepartmentID),
+          department:
+            departmentMap.get(
+              normalize(employee.DepartmentID)
+            ) || "Unassigned",
+          position: normalize(employee.Position),
+          role:
+            roleMap.get(normalize(employee.RoleID)) || "Unassigned",
+          accountStatus: normalize(employee.AccountStatus),
+          createdAt: normalize(employee.CreatedAt),
+          updatedAt: normalize(employee.UpdatedAt),
+          lastLogin: normalize(employee.LastLogin),
+        },
+      ])
   );
 }
 
@@ -576,32 +589,80 @@ export const handler = async (event) => {
 
     const employeeId = normalize(requestingEmployee.EmployeeID);
 
-    // Department of the employee requesting the report.
+    const employeeIdMatches = employees.filter(
+      (employee) => normalize(employee.EmployeeID) === employeeId
+    );
+
+    if (!employeeId || employeeIdMatches.length !== 1) {
+      return jsonResponse(403, {
+        error: "Your employee ID could not be uniquely verified.",
+      });
+    }
+
     const requestingDepartmentId = normalize(
       requestingEmployee.DepartmentID
     );
-
     const roleId = normalize(requestingEmployee.RoleID);
 
-    // Resolve current role and department information.
+    const requestingDepartmentMatches = departments.filter(
+      (department) =>
+        normalize(department.DepartmentID) === requestingDepartmentId
+    );
+    const requestingRoleMatches = roles.filter(
+      (role) => normalize(role.RoleID) === roleId
+    );
+
+    if (
+      requestingDepartmentMatches.length !== 1 ||
+      requestingRoleMatches.length !== 1
+    ) {
+      return jsonResponse(403, {
+        error: "Your current role and department could not be uniquely verified.",
+      });
+    }
+
+    const departmentIdCounts = new Map();
+    for (const department of departments) {
+      const id = normalize(department.DepartmentID);
+      if (!id) continue;
+      departmentIdCounts.set(id, (departmentIdCounts.get(id) || 0) + 1);
+    }
+
+    const roleIdCounts = new Map();
+    for (const role of roles) {
+      const id = normalize(role.RoleID);
+      if (!id) continue;
+      roleIdCounts.set(id, (roleIdCounts.get(id) || 0) + 1);
+    }
+
     const departmentMap = new Map(
-      departments.map((department) => [
-        normalize(department.DepartmentID),
-        normalize(department.DepartmentName),
-      ])
+      departments
+        .filter((department) => {
+          const id = normalize(department.DepartmentID);
+          return id && departmentIdCounts.get(id) === 1;
+        })
+        .map((department) => [
+          normalize(department.DepartmentID),
+          normalize(department.DepartmentName),
+        ])
     );
 
     const roleMap = new Map(
-      roles.map((role) => [
-        normalize(role.RoleID),
-        normalize(role.RoleName),
-      ])
+      roles
+        .filter((role) => {
+          const id = normalize(role.RoleID);
+          return id && roleIdCounts.get(id) === 1;
+        })
+        .map((role) => [
+          normalize(role.RoleID),
+          normalize(role.RoleName),
+        ])
     );
 
-    const requestingRole = roleMap.get(roleId) || "";
-
-    const requestingDepartment =
-      departmentMap.get(requestingDepartmentId) || "";
+    const requestingRole = normalize(requestingRoleMatches[0].RoleName);
+    const requestingDepartment = normalize(
+      requestingDepartmentMatches[0].DepartmentName
+    );
 
     const normalizedRole = requestingRole.toLowerCase();
 
