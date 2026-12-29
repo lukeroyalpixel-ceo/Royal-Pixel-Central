@@ -379,13 +379,38 @@ export const handler = async (event) => {
       (column) => employeeRecord[column] ?? ""
     );
 
-    // Save the employee record to Google Sheets.
-    await appendSheetRow(
-      "'Employees'!A:N",
-      employeeValues
-    );
+    // Save the employee record to Google Sheets. If the request times out
+    // after Google has committed the append, verify the EmployeeID before
+    // deciding whether the Firebase account can safely be deleted.
+    try {
+      await appendSheetRow(
+        "'Employees'!A:N",
+        employeeValues
+      );
 
-    employeeRecordSaved = true;
+      employeeRecordSaved = true;
+    } catch (appendError) {
+      try {
+        const savedEmployeeIds = await getSheetRows("'Employees'!A:A");
+        const employeeIdExists = savedEmployeeIds
+          .slice(1)
+          .some((row) => String(row[0] ?? "").trim() === employeeRecord.EmployeeID);
+
+        if (employeeIdExists) {
+          employeeRecordSaved = true;
+        }
+      } catch (verificationError) {
+        // The append outcome is unknown. Retain the Firebase account rather
+        // than risk leaving a committed employee row with a deleted account.
+        employeeRecordSaved = true;
+        console.error(
+          "Employee creation append verification failed:",
+          verificationError.message
+        );
+      }
+
+      throw appendError;
+    }
 
     // The temporary password is returned only in this creation response.
     return response(201, {
