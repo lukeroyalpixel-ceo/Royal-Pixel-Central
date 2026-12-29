@@ -122,20 +122,29 @@ export async function handler(event) {
       });
     }
 
-    const employeeRole = roles.find(
+    const employeeRoleMatches = roles.filter(
       (role) =>
         normalize(role.RoleID) === normalize(employee.RoleID)
     );
-
-    const employeeDepartment = departments.find(
+    const employeeDepartmentMatches = departments.filter(
       (department) =>
         normalize(department.DepartmentID) ===
         normalize(employee.DepartmentID)
     );
 
-    const roleName = normalize(employeeRole?.RoleName);
+    if (
+      employeeRoleMatches.length !== 1 ||
+      employeeDepartmentMatches.length !== 1
+    ) {
+      return response(403, {
+        success: false,
+        error: "Your current role and department could not be uniquely verified.",
+      });
+    }
+
+    const roleName = normalize(employeeRoleMatches[0].RoleName);
     const departmentName = normalize(
-      employeeDepartment?.DepartmentName
+      employeeDepartmentMatches[0].DepartmentName
     );
     const position = normalize(employee.Position);
 
