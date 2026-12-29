@@ -25,6 +25,12 @@ function getColumn(row, headerRow, name) {
   return index === -1 ? "" : String(row[index] ?? "").trim();
 }
 
+function isActive(status) {
+  return ["active", "true", "yes", "1"].includes(
+    String(status ?? "").trim().toLowerCase()
+  );
+}
+
 export const handler = async (event) => {
   if (event.httpMethod === "OPTIONS") {
     return {
@@ -66,6 +72,13 @@ export const handler = async (event) => {
 
     const decodedToken = await adminAuth.verifyIdToken(token, true);
     const userRecord = await adminAuth.getUser(decodedToken.uid);
+
+    if (userRecord.disabled) {
+      return response(403, {
+        error: "Your Firebase account is disabled.",
+      });
+    }
+
     const claims = userRecord.customClaims || {};
 
     if (claims.mustChangePassword !== true) {
@@ -147,6 +160,7 @@ export const handler = async (event) => {
 
     const requiredColumns = [
       "FirebaseUID",
+      "AccountStatus",
       "MustChangePassword",
       "UpdatedAt",
     ];
@@ -182,6 +196,13 @@ export const handler = async (event) => {
     }
 
     const { row, sheetRowNumber } = matches[0];
+
+    if (!isActive(getColumn(row, employeeHeaders, "AccountStatus"))) {
+      return response(403, {
+        error: "Your employee account is not active.",
+      });
+    }
+
     const originalRow = [...row];
     const updatedRow = [...row];
 
