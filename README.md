@@ -53,6 +53,17 @@ The Node.js server serves the \`dist/\` directory after the build completes. Set
 
 \`FIREBASE_SERVICE_ACCOUNT\` must contain the service-account JSON as a single-line JSON value. Share both Google Sheets workbooks with the service account email address. Configure the Google Drive OAuth values with a refresh token that has access to the application upload folder. Also grant view access to the applications upload folder to the staff who are authorized to review applications (Administrators, Executive Office, Human Resources, and Directors); otherwise, the application record may load but reviewers may not be able to open uploaded resumes or references.
 
+## Pre-launch security checks
+
+Before opening the public application portal:
+
+- Configure request-rate limiting at the hosting provider, reverse proxy, or web application firewall for `POST /.netlify/functions/submit-application`. The portal is public and accepts file uploads, so this endpoint needs abuse protection at the edge.
+- Do not rely on a simple in-memory per-IP limiter inside the Node.js process. Behind a reverse proxy, client IP handling and multiple application workers can make that protection unreliable.
+- Confirm the applications upload folder grants view access only to the staff groups authorized to review applications (Administrators, Executive Office, Human Resources, and Directors).
+- Verify that the Firebase service account, Sheets workbooks, and Drive OAuth account have only the permissions required by the application.
+
+These checks are deployment prerequisites; they are not automatically configured by the application code.
+
 ## API compatibility
 
 The server retains the existing \`/.netlify/functions/<function-name>\` URLs so the frontend does not need to be rewritten just to move hosting providers. It adapts incoming Node.js HTTP requests to the event shape expected by the existing handlers and preserves their authentication, authorization, validation, and response handling.
