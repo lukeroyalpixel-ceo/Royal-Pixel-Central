@@ -213,10 +213,18 @@ export const handler = async (event) => {
         String(item.RoleID ?? "").trim() ===
         String(requester.RoleID ?? "").trim()
     );
+    const requesterDepartmentMatches = departments.filter(
+      (item) =>
+        String(item.DepartmentID ?? "").trim() ===
+        String(requester.DepartmentID ?? "").trim()
+    );
 
-    if (requesterRoleMatches.length !== 1) {
+    if (
+      requesterRoleMatches.length !== 1 ||
+      requesterDepartmentMatches.length !== 1
+    ) {
       return response(403, {
-        error: "Your current system role could not be uniquely verified.",
+        error: "Your current role and department could not be uniquely verified.",
       });
     }
 
