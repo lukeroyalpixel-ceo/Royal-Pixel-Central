@@ -159,13 +159,26 @@ export const handler = async (event) => {
       employeeHeaders,
       "RoleID"
     );
+    const requestingDepartmentId = getColumn(
+      requestingEmployee,
+      employeeHeaders,
+      "DepartmentID"
+    );
     const requestingRoleMatches = roleRows.slice(1).filter(
       (row) => getColumn(row, roleHeaders, "RoleID") === requestingRoleId
     );
+    const requestingDepartmentMatches = departmentRows.slice(1).filter(
+      (row) =>
+        getColumn(row, departmentHeaders, "DepartmentID") ===
+        requestingDepartmentId
+    );
 
-    if (requestingRoleMatches.length !== 1) {
+    if (
+      requestingRoleMatches.length !== 1 ||
+      requestingDepartmentMatches.length !== 1
+    ) {
       return response(403, {
-        error: "Your current system role could not be uniquely verified.",
+        error: "Your current role and department could not be uniquely verified.",
       });
     }
 
