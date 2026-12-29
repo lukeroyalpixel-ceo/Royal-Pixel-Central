@@ -253,6 +253,16 @@ export const handler = async (event) => {
       });
     }
 
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return response(400, {
+        error: "Employee data must be a valid object.",
+      });
+    }
+
     const employeeId = String(body.employeeId ?? "").trim();
 
     if (!employeeId) {
@@ -398,6 +408,8 @@ export const handler = async (event) => {
             : "The selected department does not exist or is inactive.",
       });
     }
+
+    const department = departmentMatches[0];
 
     const roleMatches = roles.filter(
       (item) => String(item.RoleID ?? "").trim() === roleId
