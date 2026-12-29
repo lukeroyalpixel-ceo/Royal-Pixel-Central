@@ -368,26 +368,35 @@ export const handler = async (event) => {
     });
   } catch (error) {
     if (rollbackContext) {
-      try {
-        if (rollbackContext.sheetUpdated) {
+      // Roll back each store independently so one failed compensation
+      // does not prevent the other store from being restored.
+      if (rollbackContext.sheetUpdated) {
+        try {
           const lastColumn = "N";
           await updateSheetRow(
             `'Employees'!A${rollbackContext.sheetRowNumber}:${lastColumn}${rollbackContext.sheetRowNumber}`,
             [rollbackContext.originalEmployeeRow.slice(0, rollbackContext.headerCount)]
           );
+        } catch (rollbackSheetError) {
+          console.error(
+            "Password reset worksheet rollback failed:",
+            rollbackSheetError.message
+          );
         }
+      }
 
-        if (rollbackContext.claimsUpdated) {
+      if (rollbackContext.claimsUpdated) {
+        try {
           await adminAuth.setCustomUserClaims(
             rollbackContext.targetUid,
             rollbackContext.originalClaims
           );
+        } catch (rollbackClaimsError) {
+          console.error(
+            "Password reset claims rollback failed:",
+            rollbackClaimsError.message
+          );
         }
-      } catch (rollbackError) {
-        console.error(
-          "Password reset rollback failed:",
-          rollbackError.message
-        );
       }
     }
 
