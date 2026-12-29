@@ -91,7 +91,7 @@ export async function handler(event) {
       getSheetRows("'Employees'!A1:N"),
       getSheetRows("'Departments'!A1:E"),
       getSheetRows("'Roles'!A1:E"),
-      getSheetRows("'Applications'!A1:N"),
+      getSheetRows("'Applications'!A1:S"),
     ]);
 
     const employees = rowsToObjects(employeeRows);
@@ -224,6 +224,13 @@ export async function handler(event) {
           application.AssignedInterviewer
         ),
         interviewNotes: normalize(application.InterviewNotes),
+
+        // Applicant information and supporting document (Columns O:S).
+        ageGroup: normalize(application.AgeGroup),
+        emailAddress: normalize(application.EmailAddress),
+        whyJoin: normalize(application.WhyJoin),
+        resumeOrReferencesUrl: normalize(application.ResumeOrReferencesURL),
+        additionalInformation: normalize(application.AdditionalInformation),
       }));
 
     return response(200, {
