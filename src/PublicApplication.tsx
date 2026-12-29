@@ -273,7 +273,9 @@ function PublicApplication() {
 
       if (!response.ok || !result.success) {
         throw new Error(
-          result.message || "Your application could not be submitted."
+          result.error ||
+          result.message ||
+          "Your application could not be submitted."
         );
       }
 
