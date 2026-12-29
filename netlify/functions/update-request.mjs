@@ -232,10 +232,17 @@ export const handler = async (event) => {
       }
     }
 
-    if (matchingRows.length !== 1) {
+    if (matchingRows.length === 0) {
       return jsonResponse(404, {
         success: false,
         error: "The requested employee record could not be found.",
+      });
+    }
+
+    if (matchingRows.length > 1) {
+      return jsonResponse(409, {
+        success: false,
+        error: "Duplicate request IDs were found. No changes were made.",
       });
     }
 
