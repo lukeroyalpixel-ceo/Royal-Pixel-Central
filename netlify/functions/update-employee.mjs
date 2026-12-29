@@ -208,14 +208,20 @@ export const handler = async (event) => {
       });
     }
 
-    const requesterRole = roles.find(
+    const requesterRoleMatches = roles.filter(
       (item) =>
         String(item.RoleID ?? "").trim() ===
         String(requester.RoleID ?? "").trim()
     );
 
+    if (requesterRoleMatches.length !== 1) {
+      return response(403, {
+        error: "Your current system role could not be uniquely verified.",
+      });
+    }
+
     const isAdministrator =
-      String(requesterRole?.RoleName ?? "").trim().toLowerCase() ===
+      String(requesterRoleMatches[0].RoleName ?? "").trim().toLowerCase() ===
       "administrator";
 
     if (
@@ -368,42 +374,60 @@ export const handler = async (event) => {
       });
     }
 
-    const department = departments.find(
+    const departmentMatches = departments.filter(
       (item) =>
-        String(item.DepartmentID ?? "").trim() === departmentId &&
-        isActive(item.IsActive)
+        String(item.DepartmentID ?? "").trim() === departmentId
     );
 
-    if (!department) {
+    if (
+      departmentMatches.length !== 1 ||
+      !isActive(departmentMatches[0]?.IsActive)
+    ) {
       return response(400, {
-        error: "The selected department does not exist or is inactive.",
+        error:
+          departmentMatches.length > 1
+            ? "Duplicate department IDs were found. Resolve them before updating this employee."
+            : "The selected department does not exist or is inactive.",
       });
     }
 
-    const role = roles.find(
-      (item) =>
-        String(item.RoleID ?? "").trim() === roleId &&
-        isActive(item.IsActive)
+    const roleMatches = roles.filter(
+      (item) => String(item.RoleID ?? "").trim() === roleId
     );
 
-    if (!role) {
+    if (
+      roleMatches.length !== 1 ||
+      !isActive(roleMatches[0]?.IsActive)
+    ) {
       return response(400, {
-        error: "The selected system role does not exist or is inactive.",
+        error:
+          roleMatches.length > 1
+            ? "Duplicate system role IDs were found. Resolve them before updating this employee."
+            : "The selected system role does not exist or is inactive.",
       });
     }
+
+    const role = roleMatches[0];
 
     const targetIsAdministrator =
       String(role.RoleName ?? "").trim().toLowerCase() ===
       "administrator";
 
-    const currentRole = roles.find(
+    const currentRoleId = getColumn(row, employeeHeaders, "RoleID");
+    const currentRoleMatches = roles.filter(
       (item) =>
-        String(item.RoleID ?? "").trim() ===
-        getColumn(row, employeeHeaders, "RoleID")
+        String(item.RoleID ?? "").trim() === currentRoleId
     );
 
+    if (currentRoleMatches.length !== 1) {
+      return response(409, {
+        error:
+          "The employee's current system role could not be uniquely verified. Resolve duplicate or missing role records before updating this employee.",
+      });
+    }
+
     const currentlyAdministrator =
-      String(currentRole?.RoleName ?? "").trim().toLowerCase() ===
+      String(currentRoleMatches[0].RoleName ?? "").trim().toLowerCase() ===
       "administrator";
 
     if (
