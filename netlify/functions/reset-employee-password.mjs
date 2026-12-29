@@ -337,11 +337,12 @@ export const handler = async (event) => {
       employeeHeaders.indexOf("UpdatedAt")
     ] = new Date().toISOString();
 
+    rollbackContext.sheetUpdated = true;
+
     await updateSheetRow(
       `'Employees'!A${sheetRowNumber}:N${sheetRowNumber}`,
       [employeeRow.slice(0, employeeHeaders.length)]
     );
-    rollbackContext.sheetUpdated = true;
 
     // Apply the temporary password only after the account marker and
     // employee worksheet have both been saved successfully.
