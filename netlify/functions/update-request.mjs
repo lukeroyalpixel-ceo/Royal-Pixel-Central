@@ -324,10 +324,28 @@ export const handler = async (event) => {
       reviewNotes,
     ];
 
-    await updateSheetRow(
-      `'Requests'!A${sheetRowNumber}:J${sheetRowNumber}`,
-      [updatedValues]
-    );
+    try {
+      await updateSheetRow(
+        `'Requests'!A${sheetRowNumber}:J${sheetRowNumber}`,
+        [updatedValues]
+      );
+    } catch (sheetError) {
+      try {
+        const latestRows = await getSheetRows("'Requests'!A1:J");
+        const matchingRows = latestRows.slice(1).filter(
+          (row) => normalize(row[0]) === requestId
+        );
+        const updateWasSaved = matchingRows.length === 1 && updatedValues.every(
+          (value, index) => normalize(matchingRows[0][index]) === normalize(value)
+        );
+        if (!updateWasSaved) throw sheetError;
+        console.warn("Request review was saved despite the spreadsheet request error; continuing:", requestId);
+      } catch (verificationError) {
+        if (verificationError === sheetError) throw sheetError;
+        console.error("Unable to verify request update outcome:", verificationError);
+        throw sheetError;
+      }
+    }
 
     return jsonResponse(200, {
       success: true,
