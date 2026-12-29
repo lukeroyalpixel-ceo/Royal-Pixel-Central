@@ -195,8 +195,25 @@ export const handler = async (event) => {
     const canManageEmployees =
       isAdministrator || isAuthorizedDepartment;
 
+    // Exclude duplicate EmployeeIDs so the directory does not present
+    // ambiguous employee records as separate, valid identities.
+    const employeeIdCounts = new Map();
+    for (const employee of employees) {
+      const employeeId = normalize(employee.EmployeeID);
+      if (!employeeId) continue;
+      employeeIdCounts.set(
+        employeeId,
+        (employeeIdCounts.get(employeeId) || 0) + 1
+      );
+    }
+
     // Return directory information without exposing Firebase UIDs.
-    const directory = employees.map((employee) => ({
+    const directory = employees
+      .filter((employee) => {
+        const employeeId = normalize(employee.EmployeeID);
+        return employeeId && employeeIdCounts.get(employeeId) === 1;
+      })
+      .map((employee) => ({
       employeeId: employee.EmployeeID,
       username: employee.Username,
       firstName: employee.FirstName,
