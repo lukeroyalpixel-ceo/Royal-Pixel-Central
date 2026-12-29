@@ -244,15 +244,23 @@ export const handler = async (event) => {
       });
     }
 
-    // Find the employee's current system role.
-    const targetRole = roleRows.slice(1).find(
+    // Resolve the employee's current system role without accepting duplicates.
+    const targetRoleMatches = roleRows.slice(1).filter(
       (row) =>
         getColumn(row, roleHeaders, "RoleID") === targetRoleId
     );
 
-    const targetRoleName = targetRole
-      ? getColumn(targetRole, roleHeaders, "RoleName")
-      : "";
+    if (targetRoleMatches.length !== 1) {
+      return response(409, {
+        error: "The target employee's system role could not be uniquely verified. No password changes were made.",
+      });
+    }
+
+    const targetRoleName = getColumn(
+      targetRoleMatches[0],
+      roleHeaders,
+      "RoleName"
+    );
 
     // Only an existing Administrator may reset an Administrator account.
     if (
