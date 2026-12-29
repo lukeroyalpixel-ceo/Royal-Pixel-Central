@@ -182,6 +182,7 @@ export const handler = async (event) => {
     }
 
     const { row, sheetRowNumber } = matches[0];
+    const originalRow = [...row];
     const updatedRow = [...row];
 
     while (updatedRow.length < employeeHeaders.length) {
@@ -213,12 +214,32 @@ export const handler = async (event) => {
         updatedClaims
       );
     } catch (claimError) {
-      updatedRow[passwordFlagIndex] = "TRUE";
+      // The claims update may have succeeded remotely even if its response
+      // timed out. Restore the original claims and full worksheet row so
+      // the password-change requirement remains consistent across both.
+      try {
+        await adminAuth.setCustomUserClaims(
+          decodedToken.uid,
+          claims
+        );
+      } catch (rollbackClaimsError) {
+        console.error(
+          "Password-change claims rollback failed:",
+          rollbackClaimsError.message
+        );
+      }
 
-      await updateSheetRow(
-        `'Employees'!A${sheetRowNumber}:N${sheetRowNumber}`,
-        [updatedRow.slice(0, employeeHeaders.length)]
-      );
+      try {
+        await updateSheetRow(
+          `'Employees'!A${sheetRowNumber}:N${sheetRowNumber}`,
+          [originalRow.slice(0, employeeHeaders.length)]
+        );
+      } catch (rollbackSheetError) {
+        console.error(
+          "Password-change worksheet rollback failed:",
+          rollbackSheetError.message
+        );
+      }
 
       throw claimError;
     }
