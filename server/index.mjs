@@ -1,0 +1,280 @@
+import { createServer } from "node:http";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const SERVER_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_DIRECTORY = path.resolve(SERVER_DIRECTORY, "..");
+const FUNCTIONS_DIRECTORY = path.join(PROJECT_DIRECTORY, "netlify", "functions");
+const DIST_DIRECTORY = path.join(PROJECT_DIRECTORY, "dist");
+const INDEX_FILE = path.join(DIST_DIRECTORY, "index.html");
+const API_PREFIX = "/.netlify/functions/";
+const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
+
+// Internal utilities, empty placeholders, and diagnostic functions are excluded.
+const ALLOWED_FUNCTIONS = new Set([
+  "assign-project",
+  "complete-password-change",
+  "create-employee",
+  "create-project",
+  "generate-report",
+  "get-application-departments",
+  "get-applications",
+  "get-dashboard",
+  "get-departments",
+  "get-disciplinary-records",
+  "get-employee-options",
+  "get-employees",
+  "get-projects",
+  "get-requests",
+  "remove-project-assignment",
+  "reset-employee-password",
+  "submit-application",
+  "submit-request",
+  "update-application",
+  "update-employee",
+  "update-project",
+  "update-request",
+]);
+
+const CONTENT_TYPES = {
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".txt": "text/plain; charset=utf-8",
+  ".webp": "image/webp",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+};
+
+function sendJson(response, statusCode, payload) {
+  response.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  response.end(JSON.stringify(payload));
+}
+
+async function readRequestBody(request) {
+  const chunks = [];
+  let totalBytes = 0;
+
+  for await (const chunk of request) {
+    totalBytes += chunk.length;
+
+    if (totalBytes > MAX_REQUEST_BYTES) {
+      const error = new Error("Request body is too large.");
+      error.statusCode = 413;
+      throw error;
+    }
+
+    chunks.push(chunk);
+  }
+
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function handleFunctionRequest(request, response, requestUrl) {
+  const functionName = requestUrl.pathname
+    .slice(API_PREFIX.length)
+    .replace(/\/$/, "");
+
+  if (
+    !functionName ||
+    functionName.includes("/") ||
+    !ALLOWED_FUNCTIONS.has(functionName)
+  ) {
+    sendJson(response, 404, {
+      success: false,
+      error: "The requested API endpoint was not found.",
+    });
+    return;
+  }
+
+  try {
+    const functionPath = path.join(
+      FUNCTIONS_DIRECTORY,
+      functionName + ".mjs"
+    );
+    const functionModule = await import(pathToFileURL(functionPath).href);
+    const handler = functionModule.handler;
+
+    if (typeof handler !== "function") {
+      throw new Error("The " + functionName + " endpoint has no handler export.");
+    }
+
+    const body = await readRequestBody(request);
+    const queryStringParameters = Object.fromEntries(
+      requestUrl.searchParams.entries()
+    );
+
+    // Adapt Node HTTP requests to the event shape used by the existing handlers.
+    const event = {
+      httpMethod: request.method,
+      headers: request.headers,
+      body,
+      isBase64Encoded: false,
+      path: requestUrl.pathname,
+      rawUrl: requestUrl.href,
+      queryStringParameters,
+    };
+
+    const result = await handler(event);
+    const statusCode = Number(result?.statusCode) || 200;
+    const responseHeaders = result?.headers || {};
+
+    for (const [name, value] of Object.entries(responseHeaders)) {
+      if (value !== undefined && value !== null) {
+        response.setHeader(name, value);
+      }
+    }
+
+    response.setHeader("X-Content-Type-Options", "nosniff");
+
+    if (statusCode === 204 || statusCode === 304) {
+      response.writeHead(statusCode);
+      response.end();
+      return;
+    }
+
+    response.writeHead(statusCode);
+
+    if (result?.isBase64Encoded) {
+      response.end(Buffer.from(result.body || "", "base64"));
+      return;
+    }
+
+    response.end(result?.body ?? "");
+  } catch (error) {
+    if (error?.statusCode === 413) {
+      sendJson(response, 413, {
+        success: false,
+        error: "The submitted data is too large.",
+      });
+      return;
+    }
+
+    console.error("API endpoint error (" + functionName + "):", error);
+
+    if (!response.headersSent) {
+      sendJson(response, 500, {
+        success: false,
+        error: "The server could not complete this request.",
+      });
+    } else {
+      response.destroy();
+    }
+  }
+}
+
+async function serveStaticFile(request, response, requestUrl) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    sendJson(response, 405, {
+      success: false,
+      error: "Method not allowed.",
+    });
+    return;
+  }
+
+  if (!existsSync(INDEX_FILE)) {
+    sendJson(response, 503, {
+      success: false,
+      error: "The frontend build was not found. Run the production build first.",
+    });
+    return;
+  }
+
+  let decodedPath;
+
+  try {
+    decodedPath = decodeURIComponent(requestUrl.pathname);
+  } catch {
+    sendJson(response, 400, {
+      success: false,
+      error: "Invalid URL path.",
+    });
+    return;
+  }
+
+  const relativePath = decodedPath === "/"
+    ? "index.html"
+    : decodedPath.replace(/^\/+/, "");
+  const filePath = path.resolve(DIST_DIRECTORY, relativePath);
+  const safePrefix = path.resolve(DIST_DIRECTORY) + path.sep;
+
+  if (filePath !== INDEX_FILE && !filePath.startsWith(safePrefix)) {
+    sendJson(response, 403, {
+      success: false,
+      error: "Access denied.",
+    });
+    return;
+  }
+
+  let targetPath = filePath;
+
+  if (!existsSync(targetPath) || !statSync(targetPath).isFile()) {
+    // React routes load the app; missing assets remain real 404 responses.
+    if (path.extname(decodedPath)) {
+      sendJson(response, 404, {
+        success: false,
+        error: "File not found.",
+      });
+      return;
+    }
+
+    targetPath = INDEX_FILE;
+  }
+
+  const extension = path.extname(targetPath).toLowerCase();
+  const isIndex = targetPath === INDEX_FILE;
+  const headers = {
+    "Content-Type": CONTENT_TYPES[extension] || "application/octet-stream",
+    "Cache-Control": isIndex ? "no-cache" : "public, max-age=3600",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Content-Length": statSync(targetPath).size,
+  };
+
+  response.writeHead(200, headers);
+
+  if (request.method === "HEAD") {
+    response.end();
+    return;
+  }
+
+  createReadStream(targetPath).pipe(response);
+}
+
+const server = createServer(async (request, response) => {
+  const requestUrl = new URL(
+    request.url || "/",
+    "http://" + (request.headers.host || "localhost")
+  );
+
+  if (requestUrl.pathname === "/health") {
+    sendJson(response, 200, {
+      status: "ok",
+      service: "Royal Pixel Central",
+    });
+    return;
+  }
+
+  if (requestUrl.pathname.startsWith(API_PREFIX)) {
+    await handleFunctionRequest(request, response, requestUrl);
+    return;
+  }
+
+  await serveStaticFile(request, response, requestUrl);
+});
+
+const port = Number(process.env.PORT) || 3000;
+server.listen(port, "0.0.0.0", () => {
+  console.log("Royal Pixel Central server listening on port " + port + ".");
+});
