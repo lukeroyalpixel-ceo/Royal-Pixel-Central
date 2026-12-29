@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import {
   LayoutDashboard,
@@ -8,13 +7,14 @@ import {
   FileText,
   ShieldCheck,
   Activity,
-  ClipboardList,
   FileClock,
-  Database as DatabaseIcon,
   ChevronDown,
   LogOut,
   Plus,
   RefreshCw,
+  Sun,
+  Moon,
+  Gavel,
 } from "lucide-react";
 
 import "./App.css";
@@ -23,7 +23,11 @@ import StaffDirectory from "./StaffDirectory";
 import Departments from "./Departments";
 import Projects from "./Projects";
 import Applications from "./Applications";
+import Requests from "./Requests";
+import DisciplinaryRecords from "./DisciplinaryRecords";
+import Reports from "./Reports";
 import PublicApplication from "./PublicApplication";
+import LoadingIntro from "./LoadingIntro";
 import { useInactivityLogout } from "./useInactivityLogout";
 
 import {
@@ -36,6 +40,8 @@ import { auth } from "./firebase";
 import Login from "./Login";
 import ChangePassword from "./ChangePassword";
 
+type Theme = "dark" | "light";
+
 const mainNavigation = [
   { name: "Dashboard", icon: LayoutDashboard },
   { name: "Projects", icon: FolderKanban },
@@ -46,8 +52,8 @@ const managementNavigation = [
   { name: "Staff Directory", icon: Users },
   { name: "Applications", icon: FileText },
   { name: "Requests", icon: FileClock },
+  { name: "Disciplinary Records", icon: Gavel },
   { name: "Policies", icon: ShieldCheck },
-  { name: "Complaints", icon: ClipboardList },
   { name: "Reports", icon: Activity },
 ];
 
@@ -163,6 +169,20 @@ function getStatusClass(status: string) {
   return "status-default";
 }
 
+function getSavedTheme(): Theme {
+  try {
+    const savedTheme = localStorage.getItem("royal-pixel-theme");
+
+    if (savedTheme === "light" || savedTheme === "dark") {
+      return savedTheme;
+    }
+  } catch {
+    // Use the default theme if local storage is unavailable.
+  }
+
+  return "dark";
+}
+
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
@@ -171,18 +191,60 @@ function App() {
   const [passwordChangeRequired, setPasswordChangeRequired] = useState(false);
   const [authError, setAuthError] = useState("");
 
+  const [theme, setTheme] = useState<Theme>(getSavedTheme);
+
+  const [introVisible, setIntroVisible] = useState(
+    () => window.location.pathname.replace(/\/+$/, "") !== "/apply"
+  );
+
+  const [introExiting, setIntroExiting] = useState(false);
+
   const [dashboardData, setDashboardData] =
     useState<DashboardData | null>(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
 
+  // Director-only disciplinary navigation check.
+  const [hasAssignedFormalReviews, setHasAssignedFormalReviews] =
+    useState(false);
+
   const navigationRef = useRef<HTMLElement>(null);
 
-  // Automatically sign out employees after three minutes of inactivity.
-  // The public application portal is excluded by the hook.
   useInactivityLogout(currentUser);
 
-  // Firebase authentication listener.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+
+    try {
+      localStorage.setItem("royal-pixel-theme", theme);
+    } catch {
+      // The theme still works for the current session.
+    }
+  }, [theme]);
+
+  function toggleTheme() {
+    setTheme((currentTheme) =>
+      currentTheme === "dark" ? "light" : "dark"
+    );
+  }
+
+  useEffect(() => {
+    if (!introVisible) return;
+
+    const exitTimer = window.setTimeout(() => {
+      setIntroExiting(true);
+    }, 3500);
+
+    const hideTimer = window.setTimeout(() => {
+      setIntroVisible(false);
+    }, 4100);
+
+    return () => {
+      window.clearTimeout(exitTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [introVisible]);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setAuthLoading(true);
@@ -193,6 +255,7 @@ function App() {
         setPasswordChangeRequired(false);
         setDashboardData(null);
         setDashboardError("");
+        setHasAssignedFormalReviews(false);
         setAuthLoading(false);
         return;
       }
@@ -219,7 +282,6 @@ function App() {
     return () => unsubscribe();
   }, []);
 
-  // Load Dashboard information.
   useEffect(() => {
     if (
       window.location.pathname.replace(/\/+$/, "") === "/apply" ||
@@ -288,6 +350,79 @@ function App() {
     return () => controller.abort();
   }, [currentUser, passwordChangeRequired]);
 
+  // Check whether a Director has an assigned Formal Employment Review.
+  // The backend returns only reviews assigned to that Director.
+  useEffect(() => {
+    const permissions = dashboardData?.permissions;
+
+    const hasFullAccess =
+      permissions?.isAdministrator === true ||
+      permissions?.isExecutiveOffice === true ||
+      permissions?.isHumanResources === true;
+
+    if (hasFullAccess) {
+      setHasAssignedFormalReviews(false);
+      return;
+    }
+
+    if (!permissions?.isDirector || !currentUser) {
+      setHasAssignedFormalReviews(false);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function checkAssignedReviews() {
+      try {
+        const token = await currentUser!.getIdToken();
+
+        const response = await fetch(
+          "/.netlify/functions/get-disciplinary-records",
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            signal: controller.signal,
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.error || "Unable to verify disciplinary access."
+          );
+        }
+
+        const assignedReviews =
+          result.records?.investigationRegister;
+
+        setHasAssignedFormalReviews(
+          result.accessLevel === "assigned_reviews_only" &&
+          Array.isArray(assignedReviews) &&
+          assignedReviews.length > 0
+        );
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") {
+          return;
+        }
+
+        console.error(
+          "Assigned disciplinary review check failed:",
+          error
+        );
+
+        setHasAssignedFormalReviews(false);
+      }
+    }
+
+    void checkAssignedReviews();
+
+    return () => controller.abort();
+  }, [dashboardData, currentUser]);
+
   async function handlePasswordChangeComplete() {
     const user = auth.currentUser;
 
@@ -318,7 +453,6 @@ function App() {
     }
   }
 
-  // Navigation dropdown behavior.
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (
@@ -344,10 +478,12 @@ function App() {
     };
   }, []);
 
-  // Public application portal.
-  // This check must remain before employee authentication screens.
   if (window.location.pathname.replace(/\/+$/, "") === "/apply") {
     return <PublicApplication />;
+  }
+
+  if (introVisible) {
+    return <LoadingIntro isExiting={introExiting} />;
   }
 
   if (authLoading) {
@@ -396,6 +532,18 @@ function App() {
     permissions?.isDirector === true ||
     permissions?.isExecutiveOffice === true ||
     permissions?.isHumanResources === true;
+
+  const canViewAllDisciplinaryRecords =
+    permissions?.isAdministrator === true ||
+    permissions?.isDirector === true ||
+    permissions?.isExecutiveOffice === true ||
+    permissions?.isHumanResources === true;
+
+  const canAccessDisciplinaryRecords =
+    canViewAllDisciplinaryRecords ||
+    (permissions?.isDirector === true && hasAssignedFormalReviews);
+
+  const canAccessReports = canViewAllDisciplinaryRecords;
 
   const isManagementUser =
     permissions?.canViewManagementMetrics === true;
@@ -449,31 +597,36 @@ function App() {
                 setDashboardError("");
                 setDashboardLoading(true);
 
-                void user.getIdToken().then((token) => {
-                  return fetch("/.netlify/functions/get-dashboard", {
-                    headers: {
-                      Authorization: `Bearer ${token}`,
-                    },
-                  });
-                }).then(async (response) => {
-                  const result = await response.json();
+                void user
+                  .getIdToken()
+                  .then((token) => {
+                    return fetch("/.netlify/functions/get-dashboard", {
+                      headers: {
+                        Authorization: `Bearer ${token}`,
+                      },
+                    });
+                  })
+                  .then(async (response) => {
+                    const result = await response.json();
 
-                  if (!response.ok || !result.success) {
-                    throw new Error(
-                      result.error || "Unable to load Dashboard."
+                    if (!response.ok || !result.success) {
+                      throw new Error(
+                        result.error || "Unable to load Dashboard."
+                      );
+                    }
+
+                    setDashboardData(result as DashboardData);
+                  })
+                  .catch((error) => {
+                    setDashboardError(
+                      error instanceof Error
+                        ? error.message
+                        : "Unable to load Dashboard."
                     );
-                  }
-
-                  setDashboardData(result as DashboardData);
-                }).catch((error) => {
-                  setDashboardError(
-                    error instanceof Error
-                      ? error.message
-                      : "Unable to load Dashboard."
-                  );
-                }).finally(() => {
-                  setDashboardLoading(false);
-                });
+                  })
+                  .finally(() => {
+                    setDashboardLoading(false);
+                  });
               }}
             >
               <RefreshCw size={16} />
@@ -644,140 +797,138 @@ function App() {
           </div>
         )}
 
-        <div className="dashboard-grid">
-          <section className="panel activity-panel">
-            <div className="panel-heading">
-              <div>
-                <h2>
-                  {isOrganizationProjectViewer
-                    ? "Organization Projects"
-                    : "My Assigned Projects"}
-                </h2>
+        <section className="panel activity-panel dashboard-wide-panel">
+          <div className="panel-heading dashboard-panel-heading">
+            <div>
+              <h2>
+                {isOrganizationProjectViewer
+                  ? "Organization Projects"
+                  : "My Assigned Projects"}
+              </h2>
 
-                <p>
-                  {isOrganizationProjectViewer
-                    ? "Projects across the organization"
-                    : "Projects assigned to you"}
-                </p>
-              </div>
+              <p>
+                {isOrganizationProjectViewer
+                  ? "Projects across the organization"
+                  : "Projects assigned to you"}
+              </p>
             </div>
+          </div>
 
-            {dashboardData.projects.length === 0 ? (
-              <div className="empty-state">
-                <div className="empty-icon">
-                  <FolderKanban size={23} />
-                </div>
-
-                <strong>No assigned projects</strong>
-
-                <span>
-                  Projects assigned to you will appear here.
-                </span>
+          {dashboardData.projects.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-icon">
+                <FolderKanban size={23} />
               </div>
-            ) : (
-              <div className="dashboard-record-list">
-                {dashboardData.projects.map((project) => (
-                  <div
-                    className="dashboard-record"
-                    key={project.projectId}
-                  >
-                    <div className="dashboard-record-icon">
-                      <FolderKanban size={19} />
-                    </div>
 
-                    <div className="dashboard-record-content">
-                      <strong>{project.projectName}</strong>
+              <strong>No assigned projects</strong>
 
-                      <span>
-                        {project.description || "No description provided."}
-                      </span>
-
-                      <small>
-                        {isOrganizationProjectViewer
-                          ? `${project.assignedEmployees.length} assigned employee(s)`
-                          : `Target date: ${formatDate(project.targetDate)}`}
-                      </small>
-                    </div>
-
-                    <span
-                      className={`status-label ${getStatusClass(
-                        project.status
-                      )}`}
-                    >
-                      {project.status || "Unspecified"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="panel quick-panel">
-            <div className="panel-heading">
-              <div>
-                <h2>My Requests</h2>
-                <p>Track your submitted requests</p>
-              </div>
+              <span>
+                Projects assigned to you will appear here.
+              </span>
             </div>
-
-            {dashboardData.requests.length === 0 ? (
-              <div className="empty-state">
-                <div className="empty-icon">
-                  <FileClock size={23} />
-                </div>
-
-                <strong>No requests yet</strong>
-
-                <span>
-                  Your submitted requests will appear here.
-                </span>
-              </div>
-            ) : (
-              <div className="dashboard-record-list">
-                {dashboardData.requests.slice(0, 5).map((request) => (
-                  <div
-                    className="dashboard-record"
-                    key={request.requestId}
-                  >
-                    <div className="dashboard-record-icon">
-                      <FileClock size={19} />
-                    </div>
-
-                    <div className="dashboard-record-content">
-                      <strong>
-                        {request.subject || request.requestType}
-                      </strong>
-
-                      <span>{request.requestType}</span>
-
-                      <small>
-                        Submitted: {formatDate(request.submittedAt)}
-                      </small>
-                    </div>
-
-                    <span
-                      className={`status-label ${getStatusClass(
-                        request.status
-                      )}`}
-                    >
-                      {request.status || "Unspecified"}
-                    </span>
+          ) : (
+            <div className="dashboard-record-list">
+              {dashboardData.projects.map((project) => (
+                <div
+                  className="dashboard-record"
+                  key={project.projectId}
+                >
+                  <div className="dashboard-record-icon">
+                    <FolderKanban size={19} />
                   </div>
-                ))}
-              </div>
-            )}
 
-            <button
-              type="button"
-              className="quick-link"
-              onClick={() => setActivePage("Requests")}
-            >
-              <Plus size={17} />
-              <span>Submit a new request</span>
-              <span className="quick-arrow">→</span>
-            </button>
-          </section>
-        </div>
+                  <div className="dashboard-record-content">
+                    <strong>{project.projectName}</strong>
+
+                    <span>
+                      {project.description || "No description provided."}
+                    </span>
+
+                    <small>
+                      {isOrganizationProjectViewer
+                        ? `${project.assignedEmployees.length} assigned employee(s)`
+                        : `Target date: ${formatDate(project.targetDate)}`}
+                    </small>
+                  </div>
+
+                  <span
+                    className={`status-label ${getStatusClass(
+                      project.status
+                    )}`}
+                  >
+                    {project.status || "Unspecified"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="panel quick-panel dashboard-wide-panel">
+          <div className="panel-heading dashboard-panel-heading">
+            <div>
+              <h2>My Requests</h2>
+              <p>Track your submitted requests</p>
+            </div>
+          </div>
+
+          {dashboardData.requests.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-icon">
+                <FileClock size={23} />
+              </div>
+
+              <strong>No requests yet</strong>
+
+              <span>
+                Your submitted requests will appear here.
+              </span>
+            </div>
+          ) : (
+            <div className="dashboard-record-list">
+              {dashboardData.requests.slice(0, 5).map((request) => (
+                <div
+                  className="dashboard-record"
+                  key={request.requestId}
+                >
+                  <div className="dashboard-record-icon">
+                    <FileClock size={19} />
+                  </div>
+
+                  <div className="dashboard-record-content">
+                    <strong>
+                      {request.subject || request.requestType}
+                    </strong>
+
+                    <span>{request.requestType}</span>
+
+                    <small>
+                      Submitted: {formatDate(request.submittedAt)}
+                    </small>
+                  </div>
+
+                  <span
+                    className={`status-label ${getStatusClass(
+                      request.status
+                    )}`}
+                  >
+                    {request.status || "Unspecified"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="quick-link"
+            onClick={() => setActivePage("Requests")}
+          >
+            <Plus size={17} />
+            <span>Submit a new request</span>
+            <span className="quick-arrow">→</span>
+          </button>
+        </section>
 
         {isOrganizationProjectViewer &&
           dashboardData.departmentProjectCounts.length > 0 && (
@@ -836,7 +987,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-theme={theme}>
       <header className="site-header">
         <div className="brand">
           <img
@@ -890,11 +1041,30 @@ function App() {
               {activeDropdown === "Management" && (
                 <div className="nav-dropdown">
                   {managementNavigation
-                    .filter(
-                      (item) =>
-                        item.name !== "Applications" ||
-                        canAccessApplications
-                    )
+                    .filter((item) => {
+                      if (
+                        item.name === "Applications" &&
+                        !canAccessApplications
+                      ) {
+                        return false;
+                      }
+
+                      if (
+                        item.name === "Disciplinary Records" &&
+                        !canAccessDisciplinaryRecords
+                      ) {
+                        return false;
+                      }
+
+                      if (
+                        item.name === "Reports" &&
+                        !canAccessReports
+                      ) {
+                        return false;
+                      }
+
+                      return true;
+                    })
                     .map((item) => {
                       const Icon = item.icon;
 
@@ -922,6 +1092,17 @@ function App() {
 
           <button
             type="button"
+            className="theme-toggle-button"
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+            <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>
+          </button>
+
+          <button
+            type="button"
             className="logout-button"
             aria-label="Logout"
             title="Logout"
@@ -932,26 +1113,6 @@ function App() {
             <LogOut size={16} />
           </button>
         </nav>
-
-        <div className="header-profile">
-          <div className="user-avatar">
-            {(currentUser.email?.split("@")[0] || "U")
-              .slice(0, 2)
-              .toUpperCase()}
-          </div>
-
-          <div className="user-info">
-            <strong>
-              {currentUser.email?.split("@")[0] || "User"}
-            </strong>
-
-            <span>
-              {dashboardData?.employee.role || "Authenticated User"}
-            </span>
-          </div>
-
-          <ChevronDown size={15} />
-        </div>
       </header>
 
       <main className="main-area">
@@ -1036,6 +1197,76 @@ function App() {
                 </div>
               </section>
             )
+          ) : activePage === "Disciplinary Records" ? (
+            canAccessDisciplinaryRecords ? (
+              <>
+                <div className="welcome-row">
+                  <div>
+                    <div className="eyebrow">CONFIDENTIAL MANAGEMENT</div>
+                    <h1>Disciplinary Records</h1>
+                    <p>
+                      Review authorized disciplinary records, investigations,
+                      formal reviews, and employment actions.
+                    </p>
+                  </div>
+                </div>
+
+                <DisciplinaryRecords />
+              </>
+            ) : (
+              <section className="panel">
+                <div className="empty-state">
+                  <ShieldCheck size={25} />
+                  <strong>Access Restricted</strong>
+                  <span>
+                    You do not have permission to access Disciplinary Records.
+                  </span>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => setActivePage("Dashboard")}
+                  >
+                    Return to Dashboard
+                  </button>
+                </div>
+              </section>
+            )
+          ) : activePage === "Reports" ? (
+            canAccessReports ? (
+              <Reports />
+            ) : (
+              <section className="panel">
+                <div className="empty-state">
+                  <ShieldCheck size={25} />
+                  <strong>Access Restricted</strong>
+                  <span>
+                    You do not have permission to access Reports.
+                  </span>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => setActivePage("Dashboard")}
+                  >
+                    Return to Dashboard
+                  </button>
+                </div>
+              </section>
+            )
+          ) : activePage === "Requests" ? (
+            <>
+              <div className="welcome-row">
+                <div>
+                  <div className="eyebrow">EMPLOYEE SERVICES</div>
+                  <h1>Requests</h1>
+                  <p>
+                    Submit requests, track their progress, and manage employee
+                    submissions.
+                  </p>
+                </div>
+              </div>
+
+              <Requests />
+            </>
           ) : activePage === "Database" ? (
             <>
               <div className="welcome-row">

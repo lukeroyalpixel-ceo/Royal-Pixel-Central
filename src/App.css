@@ -2621,3 +2621,585 @@ textarea:focus-visible {
   color: #f97316;
   border: 1px solid rgba(249, 115, 22, 0.4);
 }
+
+
+/* =========================================================
+   ROYAL PIXEL CENTRAL — GLOBAL THEME TOGGLE
+   Dark mode keeps the existing design.
+   Light mode overrides the employee platform only.
+   ========================================================= */
+
+/* Theme toggle button */
+.theme-toggle-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 13px;
+  min-height: 38px;
+  border: 1px solid var(--rp-gold, #D9A85B);
+  border-radius: 8px;
+  background: rgba(217, 168, 91, 0.1);
+  color: var(--rp-gold, #D9A85B);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s ease, color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.theme-toggle-button:hover {
+  background: var(--rp-gold, #D9A85B);
+  color: #080606;
+}
+
+/* Light mode color variables */
+.app-shell[data-theme="light"] {
+  --rp-background: #F3EFE7;
+  --rp-surface: #FFFFFF;
+  --rp-surface-light: #FAF7F1;
+  --rp-border: #E2D8C8;
+
+  --rp-text: #29231F;
+  --rp-muted: #756B61;
+  --rp-antique-gold: #98702F;
+  --rp-dark-crimson: #8C001C;
+
+  background: var(--rp-background) !important;
+  color: var(--rp-text) !important;
+  color-scheme: light;
+}
+
+/* Main application surfaces */
+.app-shell[data-theme="light"],
+.app-shell[data-theme="light"] .main-area,
+.app-shell[data-theme="light"] .page-content {
+  background: var(--rp-background) !important;
+  color: var(--rp-text) !important;
+}
+
+/* Header and navigation */
+.app-shell[data-theme="light"] .site-header {
+  background: #FFFFFF !important;
+  border-bottom: 1px solid var(--rp-border) !important;
+  box-shadow: 0 3px 12px rgba(45, 32, 20, 0.06);
+}
+
+.app-shell[data-theme="light"] .top-navigation,
+.app-shell[data-theme="light"] .top-nav-groups {
+  background: transparent !important;
+}
+
+.app-shell[data-theme="light"] .top-nav-heading {
+  color: #51463D !important;
+}
+
+.app-shell[data-theme="light"] .top-nav-heading:hover,
+.app-shell[data-theme="light"] .top-nav-heading.open {
+  color: var(--rp-dark-crimson) !important;
+  background: #F7F0E7 !important;
+}
+
+.app-shell[data-theme="light"] .header-profile,
+.app-shell[data-theme="light"] .user-info,
+.app-shell[data-theme="light"] .user-info strong {
+  color: var(--rp-text) !important;
+}
+
+.app-shell[data-theme="light"] .user-info span {
+  color: var(--rp-muted) !important;
+}
+
+.app-shell[data-theme="light"] .user-avatar {
+  background: #F3E8D6 !important;
+  color: var(--rp-dark-crimson) !important;
+  border: 1px solid var(--rp-border) !important;
+}
+
+.app-shell[data-theme="light"] .logout-button {
+  color: var(--rp-dark-crimson) !important;
+  background: #F8EEEE !important;
+  border-color: #E9D1D1 !important;
+}
+
+.app-shell[data-theme="light"] .logout-button:hover {
+  background: var(--rp-dark-crimson) !important;
+  color: #FFFFFF !important;
+}
+
+.app-shell[data-theme="light"] .theme-toggle-button {
+  background: #F7F0E7 !important;
+  color: #76551F !important;
+  border-color: #D8BD91 !important;
+}
+
+.app-shell[data-theme="light"] .theme-toggle-button:hover {
+  background: #EAD9BA !important;
+  color: #382719 !important;
+}
+
+/* Navigation dropdown */
+.app-shell[data-theme="light"] .nav-dropdown {
+  background: #FFFFFF !important;
+  border: 1px solid var(--rp-border) !important;
+  box-shadow: 0 12px 28px rgba(45, 32, 20, 0.12) !important;
+}
+
+.app-shell[data-theme="light"] .nav-dropdown-item {
+  color: var(--rp-text) !important;
+  background: transparent !important;
+}
+
+.app-shell[data-theme="light"] .nav-dropdown-item:hover,
+.app-shell[data-theme="light"] .nav-dropdown-item.active {
+  background: #F7F0E7 !important;
+  color: var(--rp-dark-crimson) !important;
+}
+
+/* Breadcrumb and page headings */
+.app-shell[data-theme="light"] .page-topbar {
+  background: #F8F5EF !important;
+  border-bottom: 1px solid var(--rp-border) !important;
+}
+
+.app-shell[data-theme="light"] .breadcrumb,
+.app-shell[data-theme="light"] .breadcrumb span {
+  color: var(--rp-muted) !important;
+}
+
+.app-shell[data-theme="light"] .breadcrumb strong {
+  color: var(--rp-dark-crimson) !important;
+}
+
+.app-shell[data-theme="light"] h1,
+.app-shell[data-theme="light"] h2,
+.app-shell[data-theme="light"] h3,
+.app-shell[data-theme="light"] h4 {
+  color: var(--rp-text) !important;
+}
+
+.app-shell[data-theme="light"] p,
+.app-shell[data-theme="light"] label,
+.app-shell[data-theme="light"] .eyebrow {
+  color: var(--rp-muted);
+}
+
+.app-shell[data-theme="light"] .eyebrow {
+  color: #98702F !important;
+}
+
+/* Panels, cards and dashboard sections */
+.app-shell[data-theme="light"] .panel,
+.app-shell[data-theme="light"] .stat-card,
+.app-shell[data-theme="light"] .dashboard-card,
+.app-shell[data-theme="light"] .quick-panel,
+.app-shell[data-theme="light"] .activity-panel,
+.app-shell[data-theme="light"] .getting-started,
+.app-shell[data-theme="light"] .placeholder-panel {
+  background: var(--rp-surface) !important;
+  color: var(--rp-text) !important;
+  border-color: var(--rp-border) !important;
+  box-shadow: 0 3px 12px rgba(45, 32, 20, 0.045);
+}
+
+.app-shell[data-theme="light"] .panel-heading,
+.app-shell[data-theme="light"] .stat-top {
+  color: var(--rp-text) !important;
+}
+
+.app-shell[data-theme="light"] .stat-card span,
+.app-shell[data-theme="light"] .stat-description {
+  color: var(--rp-muted) !important;
+}
+
+.app-shell[data-theme="light"] .stat-number {
+  color: var(--rp-dark-crimson) !important;
+}
+
+/* Dashboard records and lists */
+.app-shell[data-theme="light"] .dashboard-record {
+  background: #FFFFFF !important;
+  border-color: var(--rp-border) !important;
+}
+
+.app-shell[data-theme="light"] .dashboard-record-content strong {
+  color: var(--rp-text) !important;
+}
+
+.app-shell[data-theme="light"] .dashboard-record-content span,
+.app-shell[data-theme="light"] .dashboard-record-content small {
+  color: var(--rp-muted) !important;
+}
+
+.app-shell[data-theme="light"] .dashboard-record-icon,
+.app-shell[data-theme="light"] .empty-icon,
+.app-shell[data-theme="light"] .getting-icon {
+  background: #F6EDE0 !important;
+  color: var(--rp-dark-crimson) !important;
+  border-color: var(--rp-border) !important;
+}
+
+.app-shell[data-theme="light"] .empty-state,
+.app-shell[data-theme="light"] .empty-state strong,
+.app-shell[data-theme="light"] .empty-state span {
+  color: var(--rp-muted) !important;
+}
+
+.app-shell[data-theme="light"] .empty-state strong {
+  color: var(--rp-text) !important;
+}
+
+/* Forms and inputs */
+.app-shell[data-theme="light"] input,
+.app-shell[data-theme="light"] select,
+.app-shell[data-theme="light"] textarea {
+  background: #FFFFFF !important;
+  color: var(--rp-text) !important;
+  border-color: #D8CDBD !important;
+}
+
+.app-shell[data-theme="light"] input::placeholder,
+.app-shell[data-theme="light"] textarea::placeholder {
+  color: #968A7D !important;
+}
+
+.app-shell[data-theme="light"] input:focus,
+.app-shell[data-theme="light"] select:focus,
+.app-shell[data-theme="light"] textarea:focus {
+  border-color: var(--rp-antique-gold) !important;
+  box-shadow: 0 0 0 3px rgba(152, 112, 47, 0.12) !important;
+}
+
+/* Tables */
+.app-shell[data-theme="light"] table {
+  background: #FFFFFF !important;
+  color: var(--rp-text) !important;
+}
+
+.app-shell[data-theme="light"] th {
+  background: #F5F0E7 !important;
+  color: #66533B !important;
+  border-color: var(--rp-border) !important;
+}
+
+.app-shell[data-theme="light"] td {
+  color: var(--rp-text) !important;
+  border-color: var(--rp-border) !important;
+}
+
+.app-shell[data-theme="light"] tr {
+  border-color: var(--rp-border) !important;
+}
+
+.app-shell[data-theme="light"] tbody tr:nth-child(even) {
+  background: #FCFAF6 !important;
+}
+
+.app-shell[data-theme="light"] tbody tr:hover {
+  background: #F7F0E7 !important;
+}
+
+/* Buttons and links */
+.app-shell[data-theme="light"] .secondary-button,
+.app-shell[data-theme="light"] .quick-link {
+  background: #F7F0E7 !important;
+  color: var(--rp-dark-crimson) !important;
+  border-color: var(--rp-border) !important;
+}
+
+.app-shell[data-theme="light"] .secondary-button:hover,
+.app-shell[data-theme="light"] .quick-link:hover {
+  background: #EDE0CC !important;
+}
+
+.app-shell[data-theme="light"] .primary-button {
+  background: var(--rp-dark-crimson) !important;
+  color: #FFFFFF !important;
+  border-color: var(--rp-dark-crimson) !important;
+}
+
+.app-shell[data-theme="light"] .primary-button:hover {
+  background: #6F0016 !important;
+}
+
+/* Modal and dialog surfaces */
+.app-shell[data-theme="light"] .modal,
+.app-shell[data-theme="light"] .modal-content,
+.app-shell[data-theme="light"] .modal-card,
+.app-shell[data-theme="light"] .dialog,
+.app-shell[data-theme="light"] .dialog-content,
+.app-shell[data-theme="light"] .confirmation-modal {
+  background: #FFFFFF !important;
+  color: var(--rp-text) !important;
+  border-color: var(--rp-border) !important;
+}
+
+.app-shell[data-theme="light"] .modal-overlay,
+.app-shell[data-theme="light"] .dialog-overlay {
+  background: rgba(35, 26, 20, 0.45) !important;
+}
+
+/* Common secondary text and borders */
+.app-shell[data-theme="light"] .muted,
+.app-shell[data-theme="light"] .text-muted,
+.app-shell[data-theme="light"] .description,
+.app-shell[data-theme="light"] .subtext {
+  color: var(--rp-muted) !important;
+}
+
+.app-shell[data-theme="light"] hr,
+.app-shell[data-theme="light"] .divider {
+  border-color: var(--rp-border) !important;
+}
+
+/* Footer */
+.app-shell[data-theme="light"] .page-footer {
+  color: #8B7D6E !important;
+  border-color: var(--rp-border) !important;
+}
+
+/* Keep status labels readable in both themes */
+.app-shell[data-theme="light"] .status-approved {
+  background: #E5F3E8 !important;
+  color: #24663A !important;
+}
+
+.app-shell[data-theme="light"] .status-rejected {
+  background: #F8E5E5 !important;
+  color: #922D2D !important;
+}
+
+.app-shell[data-theme="light"] .status-pending {
+  background: #FFF1D8 !important;
+  color: #805817 !important;
+}
+
+.app-shell[data-theme="light"] .status-default {
+  background: #ECE8E1 !important;
+  color: #62584D !important;
+}
+
+/* Responsive theme toggle */
+@media (max-width: 700px) {
+  .theme-toggle-button {
+    padding: 8px;
+    gap: 5px;
+  }
+
+  .theme-toggle-button span {
+    font-size: 11px;
+  }
+}
+
+
+/* =====================================================
+   ROYAL PIXEL CENTRAL — DASHBOARD REFINEMENTS
+   ===================================================== */
+
+/* Full-width dashboard panels */
+.dashboard-wide-panel {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 22px;
+  padding: 26px 28px;
+  border-radius: 12px;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.12);
+}
+
+/* Refined section headings */
+.dashboard-panel-heading {
+  padding-bottom: 20px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--rp-border);
+}
+
+.dashboard-panel-heading h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.15px;
+  line-height: 1.4;
+  color: var(--rp-gold);
+}
+
+.dashboard-panel-heading p {
+  margin-top: 6px;
+  font-size: 11px;
+  letter-spacing: 0.35px;
+  line-height: 1.6;
+}
+
+/* Project and request records */
+.dashboard-record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 17px;
+}
+
+.dashboard-record {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--rp-surface-light);
+  border: 1px solid var(--rp-border);
+  border-radius: 9px;
+  transition: border-color 0.2s ease,
+              transform 0.2s ease,
+              background 0.2s ease;
+}
+
+.dashboard-record:hover {
+  border-color: var(--rp-gold);
+  transform: translateY(-1px);
+}
+
+.dashboard-record-icon {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: rgba(217, 168, 91, 0.12);
+  color: var(--rp-gold);
+}
+
+.dashboard-record-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 5px;
+}
+
+.dashboard-record-content strong {
+  color: var(--rp-ivory);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1px;
+  line-height: 1.5;
+}
+
+.dashboard-record-content span {
+  color: var(--rp-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.dashboard-record-content small {
+  color: var(--rp-muted);
+  font-size: 10px;
+  letter-spacing: 0.2px;
+}
+
+/* Status labels */
+.status-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 6px 11px;
+  border: 1px solid var(--rp-border);
+  border-radius: 20px;
+  background: rgba(217, 168, 91, 0.1);
+  color: var(--rp-gold);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.status-approved {
+  background: rgba(77, 167, 123, 0.13);
+  border-color: rgba(77, 167, 123, 0.3);
+  color: #70C895;
+}
+
+.status-rejected {
+  background: rgba(176, 0, 36, 0.13);
+  border-color: rgba(176, 0, 36, 0.3);
+  color: #F08A9B;
+}
+
+.status-pending {
+  background: rgba(217, 168, 91, 0.13);
+  border-color: rgba(217, 168, 91, 0.3);
+  color: var(--rp-gold);
+}
+
+/* Request action */
+.dashboard-wide-panel .quick-link {
+  margin-top: 15px;
+  padding: 0 5px;
+  min-height: 47px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+/* Empty states */
+.dashboard-wide-panel .empty-state {
+  min-height: 175px;
+}
+
+/* Light theme refinements */
+.app-shell[data-theme="light"] .dashboard-record {
+  background: #FAF7F1 !important;
+  border-color: var(--rp-border) !important;
+}
+
+.app-shell[data-theme="light"] .dashboard-record-content strong {
+  color: #29231F !important;
+}
+
+.app-shell[data-theme="light"] .dashboard-panel-heading h2 {
+  color: #76551F !important;
+}
+
+.app-shell[data-theme="light"] .dashboard-record-icon {
+  background: #F3E8D6 !important;
+  color: #8C001C !important;
+}
+
+.app-shell[data-theme="light"] .dashboard-record-content span,
+.app-shell[data-theme="light"] .dashboard-record-content small {
+  color: #756B61 !important;
+}
+
+.app-shell[data-theme="light"] .dashboard-panel-heading {
+  border-color: var(--rp-border);
+}
+
+/* Mobile layout */
+@media (max-width: 600px) {
+  .dashboard-wide-panel {
+    padding: 19px 15px;
+    margin-bottom: 16px;
+  }
+
+  .dashboard-panel-heading h2 {
+    font-size: 17px;
+  }
+
+  .dashboard-record {
+    gap: 10px;
+    padding: 12px;
+    flex-wrap: wrap;
+  }
+
+  .dashboard-record-content {
+    flex-basis: calc(100% - 60px);
+  }
+
+  .dashboard-record-content strong {
+    font-size: 12px;
+  }
+
+  .status-label {
+    margin-left: 53px;
+  }
+}

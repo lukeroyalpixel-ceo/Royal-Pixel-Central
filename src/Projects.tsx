@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -303,7 +302,7 @@ title={
         zIndex: 10,
         transform: "rotate(12deg)",
         pointerEvents: "auto",
-        cursor: "help",
+        cursor: "default",
       }}
     >
       {hasNoTargetDate ? "🚩" : "⚠️"}

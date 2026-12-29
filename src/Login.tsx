@@ -57,15 +57,21 @@ export default function Login({ onLogin }: LoginProps) {
           break;
 
         case "auth/user-disabled":
-          setError("This account has been disabled. Please contact administration.");
+          setError(
+            "This account has been disabled. Please contact administration."
+          );
           break;
 
         case "auth/network-request-failed":
-          setError("A network error occurred. Please check your connection.");
+          setError(
+            "A network error occurred. Please check your connection."
+          );
           break;
 
         case "auth/invalid-api-key":
-          setError("The authentication configuration is invalid. Please contact administration.");
+          setError(
+            "The authentication configuration is invalid. Please contact administration."
+          );
           break;
 
         default:
@@ -82,7 +88,10 @@ export default function Login({ onLogin }: LoginProps) {
     <main className="login-page">
       <section className="login-card">
         <div className="login-logo">
-          <span>RP</span>
+          <img
+            src="/royal-pixel-logo.png"
+            alt="Royal Pixel Management Group LLC"
+          />
         </div>
 
         <div className="login-heading">

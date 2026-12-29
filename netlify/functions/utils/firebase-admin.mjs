@@ -33,10 +33,5 @@ const firebaseApp =
           process.env.FIREBASE_PROJECT_ID ||
           serviceAccount.project_id,
       });
-console.log("Firebase diagnostic:", {
-  projectId: firebaseApp.options.projectId,
-  serviceAccountProjectId: serviceAccount.project_id,
-  serviceAccountEmail: serviceAccount.client_email,
-  hasPrivateKey: Boolean(serviceAccount.private_key),
-});
+
 export const adminAuth = getAuth(firebaseApp);
