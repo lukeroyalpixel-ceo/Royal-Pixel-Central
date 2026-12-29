@@ -199,7 +199,6 @@ export async function handler(event) {
     const position = normalize(employee.Position);
 
     const isAdministrator =
-      decodedToken.role === "Administrator" ||
       roleName === "Administrator";
 
     const isDirector = position === "Director";
