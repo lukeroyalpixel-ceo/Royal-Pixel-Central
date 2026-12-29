@@ -208,14 +208,24 @@ export const handler = async (event) => {
       });
     }
 
-    const username = String(body.username || "")
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return response(400, {
+        error: "Request body must be a JSON object.",
+      });
+    }
+
+    const username = String(body.username ?? "")
       .trim()
       .toLowerCase();
 
-    const displayName = String(body.displayName || "").trim();
-    const position = String(body.position || "").trim();
-    const departmentId = String(body.departmentId || "").trim();
-    const roleId = String(body.roleId || "").trim();
+    const displayName = String(body.displayName ?? "").trim();
+    const position = String(body.position ?? "").trim();
+    const departmentId = String(body.departmentId ?? "").trim();
+    const roleId = String(body.roleId ?? "").trim();
 
     if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
       return response(400, {
@@ -231,6 +241,17 @@ export const handler = async (event) => {
     ) {
       return response(400, {
         error: "Full name, position, department, and system role are required.",
+      });
+    }
+
+    if (
+      displayName.length > 200 ||
+      position.length > 150 ||
+      departmentId.length > 100 ||
+      roleId.length > 100
+    ) {
+      return response(400, {
+        error: "One or more employee fields exceed the allowed length.",
       });
     }
 
