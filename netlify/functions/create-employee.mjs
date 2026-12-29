@@ -398,6 +398,27 @@ export const handler = async (event) => {
 
         if (employeeIdExists) {
           employeeRecordSaved = true;
+
+          // The append was committed despite its ambiguous response. Return
+          // the generated credential because the employee record is present.
+          return response(201, {
+            success: true,
+            message: "Employee account created successfully.",
+            employee: {
+              employeeId: employeeRecord.EmployeeID,
+              uid: createdUser.uid,
+              username,
+              displayName,
+              position,
+              departmentId,
+              department: departmentName,
+              roleId,
+              role: roleName,
+              accountStatus: "Active",
+              mustChangePassword: true,
+            },
+            temporaryPassword,
+          });
         }
       } catch (verificationError) {
         // The append outcome is unknown. Retain the Firebase account rather
