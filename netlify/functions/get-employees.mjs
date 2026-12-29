@@ -121,6 +121,17 @@ export const handler = async (event) => {
       });
     }
 
+    const requesterRoleMatches = roles.filter(
+      (role) =>
+        normalize(role.RoleID) === normalize(requestingEmployee.RoleID)
+    );
+
+    if (requesterRoleMatches.length !== 1) {
+      return jsonResponse(403, {
+        error: "Your current system role could not be uniquely verified.",
+      });
+    }
+
     const departmentMap = new Map(
       departments.map((department) => [
         normalize(department.DepartmentID),
@@ -137,9 +148,7 @@ export const handler = async (event) => {
 
     // Determine permissions from the employee's current database record.
     // Administrator is a system role, not a department.
-    const requestingRole = roleMap.get(
-      normalize(requestingEmployee.RoleID)
-    ) || "";
+    const requestingRole = normalize(requesterRoleMatches[0].RoleName);
 
     const isAdministrator =
       requestingRole.toLowerCase() === "administrator";
