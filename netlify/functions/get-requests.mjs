@@ -125,18 +125,22 @@ export const handler = async (event) => {
     const departmentId = normalize(employee.DepartmentID);
     const roleId = normalize(employee.RoleID);
 
-    // Resolve the employee's role and department.
-    const department = departments.find(
-      (item) =>
-        normalize(item.DepartmentID) === departmentId
+    // Resolve the employee's role and department without accepting duplicates.
+    const departmentMatches = departments.filter(
+      (item) => normalize(item.DepartmentID) === departmentId
     );
-
-    const role = roles.find(
+    const roleMatches = roles.filter(
       (item) => normalize(item.RoleID) === roleId
     );
 
-    const roleName = normalize(role?.RoleName);
-    const departmentName = normalize(department?.DepartmentName);
+    if (departmentMatches.length !== 1 || roleMatches.length !== 1) {
+      return jsonResponse(403, {
+        error: "Your current role and department could not be uniquely verified.",
+      });
+    }
+
+    const roleName = normalize(roleMatches[0].RoleName);
+    const departmentName = normalize(departmentMatches[0].DepartmentName);
 
     const normalizedRole = roleName.toLowerCase();
     const normalizedDepartment = departmentName.toLowerCase();
