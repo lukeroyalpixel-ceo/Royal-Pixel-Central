@@ -62,6 +62,10 @@ try {
     page.includes("<html") || page.includes("<!doctype html"),
     "Frontend response is not HTML."
   );
+  assert(
+    pageResponse.headers.get("x-frame-options") === "DENY",
+    "Frontend responses did not prevent framing."
+  );
 
   const assetMatch = page.match(/(?:src|href)="([^"]+\.(?:js|css))"/);
   assert(Boolean(assetMatch), "Built frontend did not include a JS or CSS asset.");
@@ -107,6 +111,10 @@ try {
     unknownApiResponse.headers.get("referrer-policy") ===
       "strict-origin-when-cross-origin",
     "API responses did not include the expected referrer policy."
+  );
+  assert(
+    unknownApiResponse.headers.get("x-frame-options") === "DENY",
+    "API responses did not prevent framing."
   );
 
   const oversizedBodyResponse = await fetch(
