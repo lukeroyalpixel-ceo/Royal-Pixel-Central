@@ -400,3 +400,31 @@ export async function uploadTerminationAttachment({ fileName, mimeType, base64Da
   if (!uploaded.data.id) throw new Error("Google Drive did not return an attachment identifier.");
   return { fileId: uploaded.data.id, fileName: safeName, mimeType };
 }
+
+export async function getTerminationAttachment(fileId) {
+  if (!fileId || typeof fileId !== "string" || fileId.length > 200) {
+    throw new Error("A valid attachment identifier is required.");
+  }
+  const drive = getDriveClient();
+  const metadata = await drive.files.get({
+    fileId,
+    fields: "id,name,mimeType,parents,trashed",
+  });
+  const file = metadata.data;
+  if (!file.id || file.trashed || !file.parents?.length) {
+    throw new Error("The requested attachment was not found.");
+  }
+  const media = await drive.files.get(
+    { fileId, alt: "media" },
+    { responseType: "arraybuffer" }
+  );
+  const buffer = Buffer.isBuffer(media.data) ? media.data : Buffer.from(media.data);
+  if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
+    throw new Error("The requested attachment is empty or exceeds the allowed size.");
+  }
+  return {
+    buffer,
+    fileName: String(file.name || "disciplinary-record").replace(/^[0-9a-f-]{36}-/i, "").replace(/[\\/:*?"<>|\\r\\n]/g, "_").slice(0, 140),
+    mimeType: String(file.mimeType || "application/octet-stream"),
+  };
+}
