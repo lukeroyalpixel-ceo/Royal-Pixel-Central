@@ -147,10 +147,10 @@ export default function Policies() {
         }
         window.setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
       } else {
-        const link = document.createElement("a");
+        const link = window.document.createElement("a");
         link.href = url;
         link.download = document.name.replace(/[\\/:*?"<>|]/g, "_") + ".pdf";
-        document.body.appendChild(link);
+        window.document.body.appendChild(link);
         link.click();
         link.remove();
         window.setTimeout(() => window.URL.revokeObjectURL(url), 10_000);
