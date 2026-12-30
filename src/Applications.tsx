@@ -894,8 +894,8 @@ function Applications() {
             className="panel"
             style={{
               width: "100%",
-              maxWidth: "600px",
-              maxHeight: "90vh",
+              maxWidth: "1100px",
+              maxHeight: "94vh",
               overflowY: "auto",
             }}
           >
