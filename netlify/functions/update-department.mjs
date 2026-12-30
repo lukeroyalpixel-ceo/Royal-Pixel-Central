@@ -96,6 +96,7 @@ export const handler = async (event) => {
       }
       const departmentName = norm(body.departmentName);
       const description = norm(body.description);
+      const isActive = body.isActive === true || lower(body.isActive) === "true";
       if (!departmentName || departmentName.length > 150 || description.length > 2000) {
         return response(400, { error: "A valid department name and description are required." });
       }
@@ -107,11 +108,13 @@ export const handler = async (event) => {
       while (row.length < departmentRows[0].length) row.push("");
       const nameIndex = departmentRows[0].indexOf("DepartmentName");
       const descriptionIndex = departmentRows[0].indexOf("Description");
-      if (nameIndex < 0 || descriptionIndex < 0) {
+      const activeIndex = departmentRows[0].indexOf("IsActive");
+      if (nameIndex < 0 || descriptionIndex < 0 || activeIndex < 0) {
         return response(409, { error: "The Departments worksheet must include DepartmentName and Description columns." });
       }
       row[nameIndex] = departmentName;
       row[descriptionIndex] = description;
+      row[activeIndex] = isActive ? "TRUE" : "FALSE";
       await updateSheetRow(`'Departments'!A${sheetRowNumber}:${columnLetter(departmentRows[0].length)}${sheetRowNumber}`, [row]);
       return response(200, { success: true, message: "Department details updated successfully." });
     }
