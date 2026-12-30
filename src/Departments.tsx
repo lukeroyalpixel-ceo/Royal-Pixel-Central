@@ -9,6 +9,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { auth } from "./firebase";
+import PersonnelRequests from "./PersonnelRequests";
 
 type DepartmentEmployee = {
   employeeId: string;
@@ -343,6 +344,7 @@ export default function Departments() {
             )}
           </div>
         </div>
+        <PersonnelRequests departmentId={selectedDepartment.departmentId} />
       </div>
     );
   }
@@ -489,6 +491,7 @@ export default function Departments() {
           </span>
         </div>
       )}
+      <PersonnelRequests />
     </div>
   );
 }
