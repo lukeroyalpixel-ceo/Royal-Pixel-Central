@@ -205,6 +205,18 @@ export const handler = async (event) => {
       };
     });
 
+    const requestingDepartmentMatches = departments.filter(
+      (department) =>
+        normalize(department.DepartmentID) ===
+        normalize(requestingEmployee.DepartmentID)
+    );
+
+    if (requestingDepartmentMatches.length !== 1) {
+      return jsonResponse(403, {
+        error: "Your employee department could not be matched to a unique department record.",
+      });
+    }
+
     const requesterRoleMatches = roles.filter(
       (role) => normalize(role.RoleID) === normalize(requestingEmployee.RoleID)
     );
