@@ -157,6 +157,20 @@ export const handler = async (event) => {
     const requesterName = fullName(requester);
 
     if (event.httpMethod === "GET") {
+      if (!isDirector && !privileged) {
+        return reply(200, {
+          success: true,
+          transfers: [],
+          terminations: [],
+          permissions: {
+            canSubmitTransfer: false,
+            canReviewTransfer: false,
+            canSubmitTermination: false,
+            canReviewTermination: false,
+            canExecuteTermination: false,
+          },
+        });
+      }
       const [transferData, terminationData] = await Promise.all([
         readRequestSheet(TRANSFER_SHEET, TRANSFER_HEADERS),
         readRequestSheet(TERMINATION_SHEET, TERMINATION_HEADERS),
