@@ -1,6 +1,7 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { adminAuth } from "./utils/firebase-admin.mjs";
+import { sendDiscordNotification } from "./utils/discord-notifications.mjs";
 import {
   getSheetRows,
   appendSheetRow,
@@ -431,6 +432,23 @@ export const handler = async (event) => {
       }
 
       throw appendError;
+    }
+
+    // Notify the connected Discord channel after the account and employee row exist.
+    try {
+      await sendDiscordNotification({
+        title: "New Employee Account Created",
+        description: "A new employee account was created in Royal Pixel Central.",
+        fields: [
+          { name: "Employee", value: displayName, inline: true },
+          { name: "Username", value: username, inline: true },
+          { name: "Department", value: departmentName, inline: true },
+          { name: "Position", value: position, inline: true },
+          { name: "Created By", value: [getColumn(requestingEmployee, employeeHeaders, "FirstName"), getColumn(requestingEmployee, employeeHeaders, "LastName")].filter(Boolean).join(" ") || "Authorized employee" },
+        ],
+      });
+    } catch (notificationError) {
+      console.error("Employee creation Discord notification failed:", notificationError.message);
     }
 
     // The temporary password is returned only in this creation response.
