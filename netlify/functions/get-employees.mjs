@@ -255,6 +255,7 @@ export const handler = async (event) => {
         canEditOwnDepartment: isDirector && !isAdministrator && !isAuthorizedDepartment,
         departmentId: normalize(requestingEmployee.DepartmentID),
         isDirector,
+        isHumanResources,
         isAdministrator,
       },
     });
