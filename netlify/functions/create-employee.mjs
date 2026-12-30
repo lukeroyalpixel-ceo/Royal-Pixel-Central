@@ -225,6 +225,7 @@ export const handler = async (event) => {
 
     const displayName = String(body.displayName ?? "").trim();
     const position = String(body.position ?? "").trim();
+    const title = String(body.title ?? "").trim();
     const departmentId = String(body.departmentId ?? "").trim();
     const roleId = String(body.roleId ?? "").trim();
 
@@ -368,6 +369,7 @@ export const handler = async (event) => {
       Email: "",
       DepartmentID: departmentId,
       Position: position,
+      Title: title,
       RoleID: roleId,
       AccountStatus: "Active",
       MustChangePassword: "TRUE",
@@ -399,6 +401,21 @@ export const handler = async (event) => {
 
         if (employeeIdExists) {
           employeeRecordSaved = true;
+
+          try {
+            await sendDiscordNotification({
+              title: "New Employee Account Created",
+              description: "A new employee account was created in Royal Pixel Central.",
+              fields: [
+                { name: "Employee", value: displayName, inline: true },
+                { name: "Username", value: username, inline: true },
+                { name: "Department", value: departmentName, inline: true },
+                { name: "Position", value: position, inline: true },
+              ],
+            });
+          } catch (notificationError) {
+            console.error("Employee creation Discord notification failed:", notificationError.message);
+          }
 
           // The append was committed despite its ambiguous response. Return
           // the generated credential because the employee record is present.
