@@ -79,7 +79,7 @@ export const handler = async (event) => {
     const decodedToken = await adminAuth.verifyIdToken(token, true);
 
     const [employeeRows, departmentRows, roleRows] = await Promise.all([
-      getSheetRows("'Employees'!A1:N"),
+      getSheetRows("'Employees'!A1:Z"),
       getSheetRows("'Departments'!A1:E"),
       getSheetRows("'Roles'!A1:E"),
     ]);
@@ -239,6 +239,17 @@ export const handler = async (event) => {
 
     const employeeIndex = matchingEmployeeIndexes[0];
     const employeeRow = [...employeeRows[employeeIndex]];
+
+    const targetDepartmentId = getColumn(employeeRow, employeeHeaders, "DepartmentID");
+    if (
+      !isAdministrator &&
+      requestingDepartmentId === "Human_Resources" &&
+      targetDepartmentId !== requestingDepartmentId
+    ) {
+      return response(403, {
+        error: "Human Resources may reset passwords only for employees assigned to Human Resources.",
+      });
+    }
 
     const targetUid = getColumn(
       employeeRow,
