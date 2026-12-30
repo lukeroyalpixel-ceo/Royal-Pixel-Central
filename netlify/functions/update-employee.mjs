@@ -295,7 +295,6 @@ export const handler = async (event) => {
     const targetDepartmentId = getColumn(row, employeeHeaders, "DepartmentID");
     const requestedPosition = String(body.position ?? "").trim();
     const requestedTitle = String(body.title ?? "").trim();
-    const originalPosition = getColumn(row, employeeHeaders, "Position");
     const originalTitle = getColumn(row, employeeHeaders, "Title");
 
     // Directors can edit only Position and Title for employees in their own department.
