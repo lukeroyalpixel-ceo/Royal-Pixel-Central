@@ -104,6 +104,7 @@ export const handler = async (event) => {
       );
       if (duplicateName) return response(409, { error: "Another department already uses that name." });
       const row = [...departmentRows[sheetRowNumber - 1]];
+      while (row.length < departmentRows[0].length) row.push("");
       const nameIndex = departmentRows[0].indexOf("DepartmentName");
       const descriptionIndex = departmentRows[0].indexOf("Description");
       if (nameIndex < 0 || descriptionIndex < 0) {
