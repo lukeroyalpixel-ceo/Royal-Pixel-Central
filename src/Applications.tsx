@@ -81,6 +81,16 @@ function formatDate(value: string) {
   return date.toLocaleString();
 }
 
+function getApplicationNotes(application: Application): string {
+  return [
+    application.reviewNotes,
+    application.interviewNotes,
+  ]
+    .map((note) => (note || "").trim())
+    .filter((note, index, notes) => note && notes.indexOf(note) === index)
+    .join("\n\n");
+}
+
 function toDateTimeLocal(value: string) {
   if (!value) return "";
 
@@ -749,126 +759,109 @@ function Applications() {
             </span>
           </div>
         ) : (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(270px, 1fr))",
-              gap: "16px",
-            }}
-          >
-            {filteredApplications.map((application) => (
-              <article
-                key={application.applicationId}
-                className="stat-card"
-                style={{
-                  textAlign: "left",
-                  minWidth: 0,
-                  gap: "14px",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "flex-start",
-                    gap: "10px",
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <strong
-                      style={{
-                        fontSize: "17px",
-                        display: "block",
-                        overflowWrap: "anywhere",
-                      }}
-                    >
-                      {application.applicantName || "Unnamed Applicant"}
-                    </strong>
+          <div style={{ overflowX: "auto", paddingBottom: "4px" }}>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "12px",
+                minWidth: "760px",
+              }}
+            >
+              {filteredApplications.map((application) => {
+                const notes = getApplicationNotes(application);
 
-                  </div>
-
-                  <span
+                return (
+                  <article
+                    key={application.applicationId}
+                    className="stat-card"
                     style={{
-                      ...getStatusStyle(application.status),
-                      flexShrink: 0,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      padding: "5px 9px",
-                      borderRadius: "20px",
-                      fontSize: "11px",
-                      fontWeight: 700,
+                      textAlign: "left",
+                      display: "grid",
+                      gridTemplateColumns: "minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.5fr)",
+                      gap: "18px 24px",
+                      alignItems: "start",
+                      padding: "20px",
                     }}
                   >
-                    {getStatusLabel(application.status)}
-                  </span>
-                </div>
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ display: "block", opacity: 0.65, marginBottom: "6px", fontSize: "12px" }}>
+                        Applicant Name
+                      </span>
+                      <strong style={{ fontSize: "16px", overflowWrap: "anywhere" }}>
+                        {application.applicantName || "Unnamed Applicant"}
+                      </strong>
+                    </div>
 
-                <div
-                  style={{
-                    display: "grid",
-                    gap: "12px",
-                    fontSize: "13px",
-                  }}
-                >
-                  <div>
-                    <span
-                      style={{
-                        display: "block",
-                        opacity: 0.65,
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Applied for
-                    </span>
-                    <strong>
-                      {application.positionAppliedFor || "Not specified"}
-                    </strong>
-                  </div>
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ display: "block", opacity: 0.65, marginBottom: "6px", fontSize: "12px" }}>
+                        Current Status
+                      </span>
+                      <span
+                        style={{
+                          ...getStatusStyle(application.status),
+                          display: "inline-flex",
+                          alignItems: "center",
+                          padding: "5px 10px",
+                          borderRadius: "20px",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                        }}
+                      >
+                        {getStatusLabel(application.status)}
+                      </span>
+                    </div>
 
-                  <div>
-                    <span
-                      style={{
-                        display: "block",
-                        opacity: 0.65,
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Application Status
-                    </span>
-                    <strong>{getStatusLabel(application.status)}</strong>
-                  </div>
+                    <div style={{ minWidth: 0, gridRow: "span 2" }}>
+                      <span style={{ display: "block", opacity: 0.65, marginBottom: "6px", fontSize: "12px" }}>
+                        Notes
+                      </span>
+                      <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.5, fontSize: "13px" }}>
+                        {notes || "No notes have been added."}
+                      </p>
+                    </div>
 
-                  <div>
-                    <span
-                      style={{
-                        display: "block",
-                        opacity: 0.65,
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Last Reviewed At
-                    </span>
-                    <strong>
-                      {formatDate(application.reviewedAt)}
-                    </strong>
-                  </div>
-                </div>
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ display: "block", opacity: 0.65, marginBottom: "6px", fontSize: "12px" }}>
+                        Submission Date
+                      </span>
+                      <strong style={{ fontSize: "13px" }}>
+                        {formatDate(application.submittedAt)}
+                      </strong>
+                    </div>
 
-                <button
-                  type="button"
-                  className="primary-button"
-                  style={{
-                    width: "100%",
-                    justifyContent: "center",
-                    marginTop: "auto",
-                  }}
-                  onClick={() => openReview(application)}
-                >
-                  <ClipboardList size={16} />
-                  Manage Application
-                </button>
-              </article>
-            ))}
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ display: "block", opacity: 0.65, marginBottom: "6px", fontSize: "12px" }}>
+                        Last Updated
+                      </span>
+                      <strong style={{ fontSize: "13px" }}>
+                        {formatDate(application.reviewedAt || application.submittedAt)}
+                      </strong>
+                    </div>
+
+                    <div style={{ minWidth: 0, gridColumn: "1 / 3" }}>
+                      <span style={{ display: "block", opacity: 0.65, marginBottom: "6px", fontSize: "12px" }}>
+                        Applied For
+                      </span>
+                      <strong style={{ fontSize: "13px", overflowWrap: "anywhere" }}>
+                        {application.positionAppliedFor || application.departmentName || "Not specified"}
+                      </strong>
+                    </div>
+
+                    <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end" }}>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={() => openReview(application)}
+                      >
+                        <ClipboardList size={16} />
+                        Manage Application
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           </div>
         )}
       </section>
