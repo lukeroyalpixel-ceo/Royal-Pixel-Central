@@ -109,6 +109,16 @@ async function identify(event) {
     return { error: reply(403, { error: "Your current department and role could not be uniquely verified." }) };
   }
   const requesterIsDirector = isDirector(requester, roleMatches[0]);
+  const isHumanResources = isHr(requester, requesterDepartment);
+  const isExecutive = isExec(requester, requesterDepartment);
+  const hrPositionValues = [requester.Position, requester.Title, roleMatches[0].RoleName].map(lower);
+  const isHumanResourceSupervisor = isHumanResources && hrPositionValues.some((value) =>
+    ["supervisor", "human resource supervisor", "human resources supervisor", "hr supervisor"].includes(value)
+  );
+  const isHumanResourceDirector = isHumanResources && hrPositionValues.some((value) =>
+    ["director", "human resource director", "human resources director", "hr director"].includes(value)
+  );
+  const canExecuteTermination = isExecutive || isHumanResourceSupervisor || isHumanResourceDirector;
   const departmentHeadId = norm(requesterDepartment.DepartmentHeadEmployeeID);
   const legacyDirectors = employees.filter((employee) =>
     active(employee.AccountStatus) &&
@@ -123,9 +133,12 @@ async function identify(event) {
   return {
     requester, requesterDepartment, requesterRole: roleMatches[0],
     employees, departments, roles, employeeRows,
-    isExecutive: isExec(requester, requesterDepartment),
-    isHumanResources: isHr(requester, requesterDepartment),
+    isExecutive,
+    isHumanResources,
     isDirector: requesterIsDirector,
+    isHumanResourceSupervisor,
+    isHumanResourceDirector,
+    canExecuteTermination,
     isDepartmentHead,
   };
 }
@@ -152,6 +165,7 @@ export const handler = async (event) => {
     const {
       requester, employees, departments, roles,
       employeeRows, isExecutive, isHumanResources, isDirector, isDepartmentHead,
+      canExecuteTermination,
     } = auth;
     const privileged = isExecutive || isHumanResources;
     const requesterName = fullName(requester);
@@ -199,7 +213,7 @@ export const handler = async (event) => {
           canReviewTransfer: isDepartmentHead || privileged,
           canSubmitTermination: isDirector || privileged,
           canReviewTermination: privileged,
-          canExecuteTermination: privileged,
+          canExecuteTermination,
         },
       });
     }
@@ -440,7 +454,7 @@ export const handler = async (event) => {
     }
 
     if (action === "execute-termination") {
-      if (!privileged) return reply(403, { error: "Only authorized Human Resources or Executive Office reviewers may execute terminations." });
+      if (!canExecuteTermination) return reply(403, { error: "Only Human Resource Supervisors, the Human Resource Director, or Executive Office personnel may execute terminations." });
       const requestId = norm(body.requestId);
       if (!requestId) return reply(400, { error: "A termination request ID is required." });
       const data = await readRequestSheet(TERMINATION_SHEET, TERMINATION_HEADERS);
