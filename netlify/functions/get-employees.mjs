@@ -192,8 +192,17 @@ export const handler = async (event) => {
       normalize(requestingEmployee.DepartmentID)
     );
 
+    const isDirector =
+      normalize(requestingEmployee.Position).toLowerCase() === "director" ||
+      requestingRole.toLowerCase() === "director";
+    const isExecutiveOffice =
+      normalize(requestingEmployee.DepartmentID) === "Executive_Office";
+    const isHumanResources =
+      normalize(requestingEmployee.DepartmentID) === "Human_Resources";
     const canManageEmployees =
-      isAdministrator || isAuthorizedDepartment;
+      isAdministrator || isAuthorizedDepartment || isDirector;
+    const canCreateEmployees =
+      isAdministrator || isExecutiveOffice || isHumanResources;
 
     // Exclude duplicate EmployeeIDs so the directory does not present
     // ambiguous employee records as separate, valid identities.
@@ -222,6 +231,7 @@ export const handler = async (event) => {
         .filter(Boolean)
         .join(" "),
       position: employee.Position,
+      title: employee.Title || "",
       departmentId: employee.DepartmentID,
       department:
         departmentMap.get(normalize(employee.DepartmentID)) ||
@@ -241,6 +251,9 @@ export const handler = async (event) => {
       permissions: {
         canViewDirectory: true,
         canManageEmployees,
+        canCreateEmployees,
+        canEditOwnDepartment: isDirector && !isAdministrator && !isAuthorizedDepartment,
+        isDirector,
         isAdministrator,
       },
     });
