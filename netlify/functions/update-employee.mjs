@@ -169,11 +169,6 @@ export const handler = async (event) => {
 
     const employeeHeaders = employeeRows[0];
 
-    if (!employeeHeaders.includes("Title")) {
-      employeeHeaders.push("Title");
-      await updateSheetRow("'Employees'!A1:Z1", [employeeHeaders]);
-    }
-
     if (
       !REQUIRED_EMPLOYEE_COLUMNS.every((column) =>
         employeeHeaders.includes(column)
@@ -238,6 +233,11 @@ export const handler = async (event) => {
 
     if (!isAdministrator && !isExecutiveOffice && !isHumanResources && !isDirector) {
       return response(403, { error: "You do not have permission to edit employee records." });
+    }
+
+    if (!employeeHeaders.includes("Title")) {
+      employeeHeaders.push("Title");
+      await updateSheetRow("'Employees'!A1:Z1", [employeeHeaders]);
     }
 
     let body;
