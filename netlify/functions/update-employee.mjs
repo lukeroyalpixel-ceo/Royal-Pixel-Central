@@ -340,6 +340,7 @@ export const handler = async (event) => {
       const isHeadAppointment = !hrTarget && requestedPosition.toLowerCase() === "director" &&
         requestedDepartment === targetDepartmentId &&
         requestedRole === getColumn(row, employeeHeaders, "RoleID") &&
+        requestedTitle === originalTitle &&
         requestedStatus === getColumn(row, employeeHeaders, "AccountStatus") &&
         String(body.firstName ?? "").trim() === getColumn(row, employeeHeaders, "FirstName") &&
         String(body.lastName ?? "").trim() === getColumn(row, employeeHeaders, "LastName") &&
