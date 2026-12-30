@@ -131,9 +131,10 @@ export const handler = async (event) => {
       const headersRow = [...departmentRows[0]];
       let headIndex = headersRow.indexOf("DepartmentHeadEmployeeID");
       if (headIndex < 0) {
-        headIndex = headersRow.findIndex((header) => !norm(header));
-        if (headIndex < 0) return response(409, { error: "No unused department column is available for the department-head assignment." });
-        headersRow[headIndex] = "DepartmentHeadEmployeeID";
+        // Google Sheets omits trailing empty cells from values.get, so append
+        // the new schema field after the final defined department column.
+        headIndex = headersRow.length;
+        headersRow.push("DepartmentHeadEmployeeID");
         await updateSheetRow(`'Departments'!A1:${columnLetter(headersRow.length)}1`, [headersRow]);
       }
       const row = [...departmentRows[sheetRowNumber - 1]];
