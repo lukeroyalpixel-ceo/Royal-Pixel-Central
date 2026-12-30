@@ -183,6 +183,32 @@ export default function PersonnelRequests({ departmentId = "" }: { departmentId?
       setError("");
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to add attachments."); }
   }
+  async function downloadAttachment(requestId: string, fileId: string) {
+    setError("");
+    try {
+      const token = await getToken();
+      const response = await fetch("/.netlify/functions/personnel-requests", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "download-termination-attachment", requestId, fileId }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || "Unable to download the attachment.");
+      const bytes = Uint8Array.from(atob(data.base64Data), (character) => character.charCodeAt(0));
+      const blob = new Blob([bytes], { type: data.mimeType || "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = data.fileName || "disciplinary-record";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to download the attachment.");
+    }
+  }
+
   async function decideTransfer(requestId: string, decision: "accept" | "decline") {
     if (decision === "decline") { setDecisionRequest(requestId); setDecisionReason(""); return; }
     await sendAction("decide-transfer", { requestId, decision });
@@ -228,14 +254,20 @@ export default function PersonnelRequests({ departmentId = "" }: { departmentId?
         <div style={{ minWidth: 0 }}>
           <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}><ShieldAlert size={18} /> Termination Requests</h3>
           {visibleTerminations.length === 0 ? <p style={{ opacity: .65, fontSize: 13 }}>No termination requests for this department.</p> : visibleTerminations.map((item) => {
-            let files: { fileName: string; mimeType: string }[] = [];
+            let files: { fileId: string; fileName: string; mimeType: string }[] = [];
             try { files = JSON.parse(item.AttachedDisciplinaryRecords || "[]"); } catch { /* Ignore malformed legacy data. */ }
             return <article key={item.RequestID} style={{ border: "1px solid var(--border-color, #444)", borderRadius: 10, padding: 13, marginBottom: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><strong>{item.EmployeeName}</strong><span style={statusStyle(item.Status)}>{item.Status}</span></div>
               <p style={{ margin: "7px 0", fontSize: 13, opacity: .8 }}>{item.EmployeePosition} · {item.EmployeeDepartmentName}</p>
               <p style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{item.Reason}</p>
               <p style={{ fontSize: 12, opacity: .7 }}>Submitted by {item.InitiatedByName}</p>
-              {files.length > 0 && <div style={{ fontSize: 12, margin: "8px 0" }}>Attachments: {files.map((file) => file.fileName).join(", ")}</div>}
+              {files.length > 0 && <div style={{ fontSize: 12, margin: "8px 0", display: "grid", gap: 6 }}>
+                **Attachments**
+                {files.map((file) => <div key={file.fileId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <span>{file.fileName}</span>
+                  {permissions.canReviewTermination && <button type="button" style={buttonStyle} onClick={() => void downloadAttachment(item.RequestID, file.fileId)}>Download</button>}
+                </div>)}
+              </div>}
               {item.ReviewReason && <p style={{ fontSize: 12 }}>Review notes: {item.ReviewReason}</p>}
               {permissions.canReviewTermination && pendingTermination(item) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button type="button" className="primary-button" disabled={busy} onClick={() => void sendAction("review-termination", { requestId: item.RequestID, decision: "approve" })}><Check size={14} /> Approve</button>
