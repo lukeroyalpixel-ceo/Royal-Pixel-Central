@@ -195,7 +195,9 @@ export default function PersonnelRequests({ departmentId = "" }: { departmentId?
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.error || "Unable to download the attachment.");
       const bytes = Uint8Array.from(atob(data.base64Data), (character) => character.charCodeAt(0));
-      const blob = new Blob([bytes], { type: data.mimeType || "application/octet-stream" });
+      const buffer = new ArrayBuffer(bytes.byteLength);
+      new Uint8Array(buffer).set(bytes);
+      const blob = new Blob([buffer], { type: data.mimeType || "application/octet-stream" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
