@@ -176,11 +176,12 @@ export const handler = async (event) => {
             .filter(Boolean)
             .join(" "),
           position: normalize(employee.Position),
+          role: normalize(roles.find((role) => normalize(role.RoleID) === normalize(employee.RoleID))?.RoleName),
         }));
 
       const designatedHeadId = normalize(department.DepartmentHeadEmployeeID);
       const directors = departmentEmployees.filter(
-        (employee) => employee.position.toLowerCase() === "director"
+        (employee) => employee.position.toLowerCase() === "director" || employee.role.toLowerCase() === "director"
       );
 
       // A designated department head takes precedence. Legacy departments
