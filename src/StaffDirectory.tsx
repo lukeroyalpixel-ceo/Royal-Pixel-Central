@@ -53,6 +53,7 @@ type Permissions = {
   canCreateEmployees: boolean;
   canEditOwnDepartment: boolean;
   isDirector: boolean;
+  departmentId: string;
   isAdministrator: boolean;
 };
 
@@ -68,6 +69,7 @@ const initialPermissions: Permissions = {
   canCreateEmployees: false,
   canEditOwnDepartment: false,
   isDirector: false,
+  departmentId: "",
   isAdministrator: false,
 };
 
@@ -667,7 +669,7 @@ export default function StaffDirectory({
                     {status}
                   </span>
 
-                  {permissions.canManageEmployees && (
+                  {permissions.canManageEmployees && (!permissions.canEditOwnDepartment || person.departmentId === permissions.departmentId) && (
                     <div className="staff-card-actions">
                       <button
                         type="button"
@@ -727,7 +729,7 @@ export default function StaffDirectory({
                   </div>
                 </div>
 
-                {permissions.canManageEmployees && (
+                {permissions.canManageEmployees && (!permissions.canEditOwnDepartment || person.departmentId === permissions.departmentId) && (
                   <div className="staff-card-footer">
                     <span>@{person.username}</span>
                     <button
