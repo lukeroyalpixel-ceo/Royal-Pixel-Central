@@ -131,6 +131,12 @@ export const handler = async (event) => {
       if (!employeeId || targetMatches.length !== 1) {
         return response(400, { error: "Select one active employee assigned to this department." });
       }
+      const targetRoleMatches = roles.filter((role) => norm(role.RoleID) === norm(targetMatches[0].RoleID));
+      const isDirector = lower(targetMatches[0].Position) === "director" ||
+        (targetRoleMatches.length === 1 && lower(targetRoleMatches[0].RoleName) === "director");
+      if (!isDirector) {
+        return response(400, { error: "The selected department head must have the Director position or system role." });
+      }
 
       const headersRow = [...departmentRows[0]];
       let headIndex = headersRow.indexOf("DepartmentHeadEmployeeID");
