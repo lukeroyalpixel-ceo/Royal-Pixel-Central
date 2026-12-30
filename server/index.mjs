@@ -35,6 +35,7 @@ const ALLOWED_FUNCTIONS = new Set([
   "submit-application",
   "submit-request",
   "update-application",
+  "update-department",
   "update-employee",
   "update-project",
   "update-request",
