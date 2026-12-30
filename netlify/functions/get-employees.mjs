@@ -253,6 +253,7 @@ export const handler = async (event) => {
         canManageEmployees,
         canCreateEmployees,
         canEditOwnDepartment: isDirector && !isAdministrator && !isAuthorizedDepartment,
+        departmentId: normalize(requestingEmployee.DepartmentID),
         isDirector,
         isAdministrator,
       },
