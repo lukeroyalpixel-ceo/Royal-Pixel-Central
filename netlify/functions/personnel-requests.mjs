@@ -137,7 +137,7 @@ export const handler = async (event) => {
     const auth = await identify(event);
     if (auth.error) return auth.error;
     const {
-      requester, requesterDepartment, employees, departments, roles,
+      requester, employees, departments, roles,
       employeeRows, isExecutive, isHumanResources, isDirector,
     } = auth;
     const privileged = isExecutive || isHumanResources;
@@ -200,14 +200,6 @@ export const handler = async (event) => {
       const data = await readRequestSheet(TRANSFER_SHEET, TRANSFER_HEADERS);
       if (data.records.some((record) => norm(record.EmployeeID) === employeeId && lower(record.Status) === "pending")) {
         return reply(409, { error: "This employee already has a pending transfer request." });
-      }
-      const uploadedAttachments = [];
-      try {
-        for (const attachment of attachments) {
-          uploadedAttachments.push(await uploadTerminationAttachment(attachment));
-        }
-      } catch (uploadError) {
-        return reply(400, { error: uploadError.message || "Unable to store the disciplinary attachments." });
       }
       const request = {
         RequestID: randomUUID(), EmployeeID: employeeId, EmployeeName: fullName(employee),
@@ -300,6 +292,14 @@ export const handler = async (event) => {
       const data = await readRequestSheet(TERMINATION_SHEET, TERMINATION_HEADERS);
       if (data.records.some((record) => norm(record.EmployeeID) === employeeId && ["pending review", "approved"].includes(lower(record.Status)))) {
         return reply(409, { error: "An open termination request already exists for this employee." });
+      }
+      const uploadedAttachments = [];
+      try {
+        for (const attachment of attachments) {
+          uploadedAttachments.push(await uploadTerminationAttachment(attachment));
+        }
+      } catch (uploadError) {
+        return reply(400, { error: uploadError.message || "Unable to store the disciplinary attachments." });
       }
       const request = {
         RequestID: randomUUID(), EmployeeID: employeeId, EmployeeName: fullName(employee),
