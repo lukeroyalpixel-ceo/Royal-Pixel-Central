@@ -84,7 +84,7 @@ export const handler = async (event) => {
     // Employees now extends through column O for AvatarURL.
     const [employeeRows, departmentRows, roleRows] =
       await Promise.all([
-        getSheetRows("'Employees'!A1:O"),
+        getSheetRows("'Employees'!A1:Z"),
         getSheetRows("'Departments'!A1:E"),
         getSheetRows("'Roles'!A1:E"),
       ]);
