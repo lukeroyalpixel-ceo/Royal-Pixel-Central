@@ -532,7 +532,8 @@ export const handler = async (event) => {
 
     if (
       (targetIsAdministrator || currentlyAdministrator) &&
-      !isAdministrator
+      !isAdministrator &&
+      !isExecutiveOffice
     ) {
       return response(403, {
         error: "Only an existing Administrator can modify an Administrator account or assign the Administrator role.",
