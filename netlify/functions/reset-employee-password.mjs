@@ -171,6 +171,9 @@ export const handler = async (event) => {
     const isAdministrator =
       getColumn(requestingRoleMatches[0], roleHeaders, "RoleName").toLowerCase() ===
       "administrator";
+    const isExecutiveOffice =
+      requestingDepartmentId === "Executive_Office" ||
+      getColumn(requestingDepartmentMatches[0], departmentHeaders, "DepartmentName").toLowerCase() === "executive office";
 
     const hasAccess =
       isAdministrator ||
@@ -301,7 +304,8 @@ export const handler = async (event) => {
     // Only an existing Administrator may reset an Administrator account.
     if (
       targetRoleName.toLowerCase() === "administrator" &&
-      !isAdministrator
+      !isAdministrator &&
+      !isExecutiveOffice
     ) {
       return response(403, {
         error: "Only an existing Administrator can reset an Administrator account.",
