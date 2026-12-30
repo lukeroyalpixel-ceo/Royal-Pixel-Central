@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRightLeft, ShieldAlert, RefreshCw, X, Upload, Check, Ban, Clock3 } from "lucide-react";
+import { ArrowRightLeft, ShieldAlert, RefreshCw, X, Upload, Check, Ban } from "lucide-react";
 import { auth } from "./firebase";
 
 type Employee = {
