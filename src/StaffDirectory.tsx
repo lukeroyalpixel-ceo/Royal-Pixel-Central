@@ -27,6 +27,7 @@ type StaffRecord = {
   lastName: string;
   fullName: string;
   position: string;
+  title: string;
   departmentId: string;
   department: string;
   roleId: string;
@@ -49,6 +50,9 @@ type RoleOption = {
 type Permissions = {
   canViewDirectory: boolean;
   canManageEmployees: boolean;
+  canCreateEmployees: boolean;
+  canEditOwnDepartment: boolean;
+  isDirector: boolean;
   isAdministrator: boolean;
 };
 
@@ -61,6 +65,9 @@ type TemporaryPassword = {
 const initialPermissions: Permissions = {
   canViewDirectory: false,
   canManageEmployees: false,
+  canCreateEmployees: false,
+  canEditOwnDepartment: false,
+  isDirector: false,
   isAdministrator: false,
 };
 
@@ -98,6 +105,7 @@ export default function StaffDirectory({
     firstName: "",
     lastName: "",
     position: "",
+    title: "",
     departmentId: "",
     roleId: "",
     accountStatus: "Active",
@@ -146,7 +154,7 @@ export default function StaffDirectory({
         ...(data.permissions || {}),
       });
 
-      if (data.permissions?.canManageEmployees) {
+      if (data.permissions?.canCreateEmployees || data.permissions?.isAdministrator) {
         await loadEmployeeOptions(token);
       } else {
         setDepartments([]);
@@ -242,6 +250,7 @@ export default function StaffDirectory({
       firstName: "",
       lastName: "",
       position: "",
+      title: "",
       departmentId: departments[0]?.id || "",
       roleId: roles[0]?.id || "",
       accountStatus: "Active",
@@ -262,6 +271,7 @@ export default function StaffDirectory({
       firstName: "",
       lastName: "",
       position: "",
+      title: "",
       departmentId: departments[0]?.id || "",
       roleId: roles[0]?.id || "",
       accountStatus: "Active",
@@ -280,6 +290,7 @@ export default function StaffDirectory({
       firstName: person.firstName || "",
       lastName: person.lastName || "",
       position: person.position || "",
+      title: person.title || "",
       departmentId: person.departmentId || "",
       roleId: person.roleId || "",
       accountStatus: person.accountStatus || "Active",
@@ -301,20 +312,14 @@ export default function StaffDirectory({
     try {
       const token = await getAuthToken();
 
-      if (!form.username.trim()) {
-        throw new Error("A username is required.");
-      }
-
-      if (!form.position.trim()) {
-        throw new Error("A position is required.");
-      }
-
-      if (!form.departmentId) {
-        throw new Error("Please select a department.");
-      }
-
-      if (!form.roleId) {
-        throw new Error("Please select a role.");
+      if (permissions.canEditOwnDepartment) {
+        if (!editingEmployee) throw new Error("Directors cannot create employee accounts.");
+        if (!form.position.trim() || !form.title.trim()) throw new Error("Position and Title are required.");
+      } else {
+        if (!form.username.trim()) throw new Error("A username is required.");
+        if (!form.position.trim()) throw new Error("A position is required.");
+        if (!form.departmentId) throw new Error("Please select a department.");
+        if (!form.roleId) throw new Error("Please select a role.");
       }
 
       if (
@@ -356,6 +361,7 @@ export default function StaffDirectory({
               username: form.username.trim(),
               displayName,
               position: form.position.trim(),
+              title: form.title.trim(),
               departmentId: form.departmentId,
               roleId: form.roleId,
             }),
@@ -395,6 +401,7 @@ export default function StaffDirectory({
               lastName: form.lastName.trim(),
               username: form.username.trim(),
               position: form.position.trim(),
+              title: form.title.trim(),
               departmentId: form.departmentId,
               roleId: form.roleId,
               accountStatus: form.accountStatus,
@@ -546,7 +553,7 @@ export default function StaffDirectory({
           </p>
         </div>
 
-        {permissions.canManageEmployees && (
+        {permissions.canCreateEmployees && (
           <button
             className="primary-button"
             onClick={openCreateForm}
@@ -670,7 +677,7 @@ export default function StaffDirectory({
                         <Pencil size={15} />
                       </button>
 
-                      <button
+                      {!permissions.canEditOwnDepartment && <button
                         type="button"
                         title="Reset password"
                         disabled={
@@ -683,7 +690,7 @@ export default function StaffDirectory({
                         ) : (
                           <KeyRound size={15} />
                         )}
-                      </button>
+                      </button>}
                     </div>
                   )}
                 </div>
@@ -781,9 +788,11 @@ export default function StaffDirectory({
                     : "Create Employee"}
                 </h2>
                 <p>
-                  {editingEmployee
-                    ? "Update employee information and account settings."
-                    : "Create an employee record and portal account."}
+                  {permissions.canEditOwnDepartment
+                    ? "Directors may update only Position and Title for employees in their department."
+                    : editingEmployee
+                      ? "Update employee information and account settings."
+                      : "Create an employee record and portal account."}
                 </p>
               </div>
 
@@ -806,7 +815,7 @@ export default function StaffDirectory({
 
             <form onSubmit={handleSaveEmployee}>
               <div className="staff-form-grid">
-                <label>
+                {!permissions.canEditOwnDepartment && <label>
                   First Name
                   <input
                     value={form.firstName}
@@ -819,9 +828,9 @@ export default function StaffDirectory({
                     placeholder="First name"
                     required
                   />
-                </label>
+                </label>}
 
-                <label>
+                {!permissions.canEditOwnDepartment && <label>
                   Last Name
                   <input
                     value={form.lastName}
@@ -834,9 +843,9 @@ export default function StaffDirectory({
                     placeholder="Last name"
                     required
                   />
-                </label>
+                </label>}
 
-                <label>
+                {!permissions.canEditOwnDepartment && <label>
                   Username
                   <input
                     value={form.username}
@@ -849,9 +858,9 @@ export default function StaffDirectory({
                     placeholder="Username"
                     required
                   />
-                </label>
+                </label>}
 
-                <label>
+                {!permissions.canEditOwnDepartment && <label>
                   Position
                   <input
                     value={form.position}
@@ -861,12 +870,22 @@ export default function StaffDirectory({
                         position: event.target.value,
                       })
                     }
-                    placeholder="Position or title"
+                    placeholder="Position"
                     required
                   />
                 </label>
 
                 <label>
+                  Title
+                  <input
+                    value={form.title}
+                    onChange={(event) => setForm({ ...form, title: event.target.value })}
+                    placeholder="Employee title"
+                    required
+                  />
+                </label>
+
+                {!permissions.canEditOwnDepartment && <label>
                   Department
                   <select
                     value={form.departmentId}
@@ -888,9 +907,9 @@ export default function StaffDirectory({
                       </option>
                     ))}
                   </select>
-                </label>
+                </label>}
 
-                <label>
+                {!permissions.canEditOwnDepartment && <label>
                   System Role
                   <select
                     value={form.roleId}
@@ -909,9 +928,9 @@ export default function StaffDirectory({
                       </option>
                     ))}
                   </select>
-                </label>
+                </label>}
 
-                {editingEmployee && (
+                {editingEmployee && !permissions.canEditOwnDepartment && (
                   <label>
                     Account Status
                     <select
@@ -929,7 +948,7 @@ export default function StaffDirectory({
                   </label>
                 )}
 
-                {editingEmployee && (
+                {editingEmployee && !permissions.canEditOwnDepartment && (
                   <label className="staff-form-full">
                     New Password
                     <input
