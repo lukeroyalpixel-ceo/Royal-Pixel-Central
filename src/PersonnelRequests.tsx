@@ -6,7 +6,7 @@ type Employee = {
   employeeId: string; fullName: string; firstName: string; lastName: string;
   position: string; departmentId: string; department: string; accountStatus: string;
 };
-type Department = { departmentId: string; departmentName: string };
+type Department = { departmentId: string; departmentName: string; isActive: boolean };
 type RequestRecord = Record<string, string>;
 type Permissions = {
   canSubmitTransfer: boolean; canReviewTransfer: boolean;
