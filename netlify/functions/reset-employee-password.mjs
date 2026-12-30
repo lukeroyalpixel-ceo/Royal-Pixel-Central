@@ -171,9 +171,13 @@ export const handler = async (event) => {
     const isAdministrator =
       getColumn(requestingRoleMatches[0], roleHeaders, "RoleName").toLowerCase() ===
       "administrator";
+    const requestingDepartmentName = getColumn(requestingDepartmentMatches[0], departmentHeaders, "DepartmentName").toLowerCase();
     const isExecutiveOffice =
       requestingDepartmentId === "Executive_Office" ||
-      getColumn(requestingDepartmentMatches[0], departmentHeaders, "DepartmentName").toLowerCase() === "executive office";
+      requestingDepartmentName === "executive office";
+    const isHumanResources =
+      requestingDepartmentId === "Human_Resources" ||
+      requestingDepartmentName === "human resources";
 
     const hasAccess =
       isAdministrator ||
@@ -246,7 +250,7 @@ export const handler = async (event) => {
     const targetDepartmentId = getColumn(employeeRow, employeeHeaders, "DepartmentID");
     if (
       !isAdministrator &&
-      requestingDepartmentId === "Human_Resources" &&
+      isHumanResources &&
       targetDepartmentId !== requestingDepartmentId
     ) {
       return response(403, {
