@@ -256,7 +256,6 @@ export const handler = async (event) => {
         const uid = norm(employee.FirebaseUID);
         if (!uid) return reply(409, { error: "The employee's Firebase account link is missing." });
         const user = await adminAuth.getUser(uid);
-        const oldDepartment = departmentFor(departments, employee.DepartmentID);
         const newClaims = { ...(user.customClaims || {}), department: norm(targetDepartment.DepartmentName), departmentId: norm(targetDepartment.DepartmentID) };
         const employeeRowNumber = employeeSheetRow(employeeRows, norm(employee.EmployeeID));
         if (!employeeRowNumber) return reply(409, { error: "The employee worksheet row could not be uniquely identified." });
