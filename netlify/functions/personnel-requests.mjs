@@ -161,18 +161,21 @@ export const handler = async (event) => {
         readRequestSheet(TRANSFER_SHEET, TRANSFER_HEADERS),
         readRequestSheet(TERMINATION_SHEET, TERMINATION_HEADERS),
       ]);
-      const transfers = transferData.records.filter((record) =>
-        privileged ||
-        norm(record.FromDepartmentID) === norm(requester.DepartmentID) ||
-        norm(record.ToDepartmentID) === norm(requester.DepartmentID) ||
-        norm(record.InitiatedByEmployeeID) === norm(requester.EmployeeID)
-      );
+      const transfers = (isDirector || privileged)
+        ? transferData.records.filter((record) =>
+            privileged ||
+            norm(record.FromDepartmentID) === norm(requester.DepartmentID) ||
+            norm(record.ToDepartmentID) === norm(requester.DepartmentID) ||
+            norm(record.InitiatedByEmployeeID) === norm(requester.EmployeeID)
+          )
+        : [];
       const terminations = privileged
         ? terminationData.records
-        : terminationData.records.filter((record) =>
-            norm(record.EmployeeDepartmentID) === norm(requester.DepartmentID) ||
-            norm(record.InitiatedByEmployeeID) === norm(requester.EmployeeID)
-          );
+        : isDirector
+          ? terminationData.records.filter((record) =>
+              norm(record.InitiatedByEmployeeID) === norm(requester.EmployeeID)
+            )
+          : [];
       return reply(200, {
         success: true,
         transfers,
