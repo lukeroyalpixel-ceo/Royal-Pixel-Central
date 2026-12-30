@@ -274,6 +274,7 @@ export const handler = async (event) => {
     }
 
     if (action === "decide-transfer") {
+      if (!isDirector && !privileged) return reply(403, { error: "Only department Directors, HR, or Executive Office may decide transfer requests." });
       const requestId = norm(body.requestId);
       const decision = lower(body.decision);
       const reason = norm(body.reason);
