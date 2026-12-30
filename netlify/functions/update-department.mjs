@@ -79,7 +79,6 @@ export const handler = async (event) => {
     if (!departmentId || departmentMatches.length !== 1) {
       return response(404, { error: "The department could not be uniquely found." });
     }
-    const department = departmentMatches[0];
     const departmentIndex = departmentRows[0].indexOf("DepartmentID");
     const departmentRowIndexes = [];
     departmentRows.slice(1).forEach((row, index) => {
