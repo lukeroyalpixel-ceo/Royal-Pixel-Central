@@ -5,6 +5,7 @@ import { sendDiscordNotification } from "./utils/discord-notifications.mjs";
 import {
   getSheetRows,
   appendSheetRow,
+  updateSheetRow,
 } from "./utils/google-sheets.mjs";
 
 const headers = {
@@ -101,6 +102,11 @@ export const handler = async (event) => {
     const departmentHeaders = departmentRows[0];
     const roleHeaders = roleRows[0];
     const employeeHeaders = employeeRows[0];
+
+    if (!employeeHeaders.includes("Title")) {
+      employeeHeaders.push("Title");
+      await updateSheetRow("'Employees'!A1:Z1", [employeeHeaders]);
+    }
 
     const requiredEmployeeColumns = [
       "EmployeeID",
