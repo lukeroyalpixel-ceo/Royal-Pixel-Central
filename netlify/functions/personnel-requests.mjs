@@ -256,8 +256,18 @@ export const handler = async (event) => {
       const { record, rowNumber } = found[0];
       if (lower(record.Status) !== "pending") return reply(409, { error: "This transfer request is no longer pending." });
       const targetDepartment = departmentFor(departments, record.ToDepartmentID);
-      const isReceivingHead = isDirector && norm(requester.DepartmentID) === norm(record.ToDepartmentID);
-      if (!isReceivingHead && !privileged) return reply(403, { error: "Only the receiving department head, HR, or Executive Office may decide this transfer." });
+      const designatedHeadId = norm(targetDepartment?.DepartmentHeadEmployeeID);
+      const receivingDirectors = employees.filter((candidate) =>
+        active(candidate.AccountStatus) &&
+        norm(candidate.DepartmentID) === norm(record.ToDepartmentID) &&
+        lower(candidate.Position) === "director"
+      );
+      const isReceivingHead = isDirector &&
+        norm(requester.DepartmentID) === norm(record.ToDepartmentID) &&
+        (designatedHeadId
+          ? norm(requester.EmployeeID) === designatedHeadId
+          : receivingDirectors.length === 1 && norm(receivingDirectors[0].EmployeeID) === norm(requester.EmployeeID));
+      if (!isReceivingHead && !privileged) return reply(403, { error: "Only the designated receiving department head, HR, or Executive Office may decide this transfer." });
       const employee = employeeFor(employees, record.EmployeeID);
       if (!employee || norm(employee.DepartmentID) !== norm(record.FromDepartmentID)) return reply(409, { error: "The employee's department has changed since this request was submitted." });
       if (!targetDepartment) return reply(409, { error: "The receiving department no longer exists." });
