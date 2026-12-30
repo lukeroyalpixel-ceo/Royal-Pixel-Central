@@ -174,6 +174,11 @@ export const handler = async (event) => {
 
     const employeeHeaders = employeeRows[0];
 
+    if (!employeeHeaders.includes("Title")) {
+      employeeHeaders.push("Title");
+      await updateSheetRow("'Employees'!A1:Z1", [employeeHeaders]);
+    }
+
     if (
       !REQUIRED_EMPLOYEE_COLUMNS.every((column) =>
         employeeHeaders.includes(column)
