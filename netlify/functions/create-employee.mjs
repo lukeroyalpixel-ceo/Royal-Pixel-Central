@@ -103,11 +103,6 @@ export const handler = async (event) => {
     const roleHeaders = roleRows[0];
     const employeeHeaders = employeeRows[0];
 
-    if (!employeeHeaders.includes("Title")) {
-      employeeHeaders.push("Title");
-      await updateSheetRow("'Employees'!A1:Z1", [employeeHeaders]);
-    }
-
     const requiredEmployeeColumns = [
       "EmployeeID",
       "FirebaseUID",
@@ -206,6 +201,11 @@ export const handler = async (event) => {
       return response(403, {
         error: "Executive Office or Human Resources access required.",
       });
+    }
+
+    if (!employeeHeaders.includes("Title")) {
+      employeeHeaders.push("Title");
+      await updateSheetRow("'Employees'!A1:Z1", [employeeHeaders]);
     }
 
     let body;
