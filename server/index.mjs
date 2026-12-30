@@ -9,7 +9,7 @@ const FUNCTIONS_DIRECTORY = path.join(PROJECT_DIRECTORY, "netlify", "functions")
 const DIST_DIRECTORY = path.join(PROJECT_DIRECTORY, "dist");
 const INDEX_FILE = path.join(DIST_DIRECTORY, "index.html");
 const API_PREFIX = "/.netlify/functions/";
-const MAX_REQUEST_BYTES = 12 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 24 * 1024 * 1024;
 
 // Internal utilities, empty placeholders, and diagnostic functions are excluded.
 const ALLOWED_FUNCTIONS = new Set([
