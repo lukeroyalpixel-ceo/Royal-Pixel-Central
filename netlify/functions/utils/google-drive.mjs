@@ -230,3 +230,120 @@ export async function deleteApplicantDocument(fileId) {
   const drive = getDriveClient();
   await drive.files.delete({ fileId });
 }
+
+
+// Policy library folders are fixed on the server and cannot be selected by
+// browser requests.
+const POLICY_FOLDER_IDS = {
+  general: "1WiQnNvlYBIQ8AMpeXV3y3DDHlXem6p6Y",
+  confidential: "14AXjP2Nd6EfOU6jQqDgpvJIq5MUirw1h",
+};
+
+export async function listPolicyDocuments({ includeConfidential = false } = {}) {
+  const drive = getDriveClient();
+
+  async function listFolder(folderId, category) {
+    const files = [];
+    let pageToken;
+
+    do {
+      const result = await drive.files.list({
+        q: "'" + folderId + "' in parents and trashed = false",
+        pageSize: 1000,
+        pageToken,
+        orderBy: "modifiedTime desc",
+        fields: "nextPageToken, files(id, name, mimeType, modifiedTime, description, size)",
+      });
+
+      for (const file of result.data.files || []) {
+        if (!file.id || !file.name || !file.mimeType) continue;
+        const supported =
+          file.mimeType === "application/vnd.google-apps.document" ||
+          file.mimeType === "application/pdf";
+        if (!supported) continue;
+
+        files.push({
+          id: file.id,
+          name: file.name,
+          mimeType: file.mimeType,
+          modifiedTime: file.modifiedTime || "",
+          description: file.description || "",
+          size: file.size || "",
+          category,
+        });
+      }
+      pageToken = result.data.nextPageToken || undefined;
+    } while (pageToken);
+
+    return files;
+  }
+
+  const general = await listFolder(POLICY_FOLDER_IDS.general, "General");
+  const confidential = includeConfidential
+    ? await listFolder(POLICY_FOLDER_IDS.confidential, "Executive Office & HR")
+    : [];
+
+  return [...general, ...confidential].sort((a, b) => {
+    return (Date.parse(b.modifiedTime) || 0) - (Date.parse(a.modifiedTime) || 0);
+  });
+}
+
+export async function getPolicyDocumentPdf(fileId, { allowConfidential = false } = {}) {
+  if (!fileId || typeof fileId !== "string" || fileId.length > 200) {
+    throw new Error("A valid policy document ID is required.");
+  }
+
+  const drive = getDriveClient();
+  const metadataResult = await drive.files.get({
+    fileId,
+    fields: "id, name, mimeType, parents, trashed",
+  });
+  const file = metadataResult.data;
+
+  if (!file.id || file.trashed || !Array.isArray(file.parents)) {
+    throw new Error("The requested policy document was not found.");
+  }
+
+  const isGeneral = file.parents.includes(POLICY_FOLDER_IDS.general);
+  const isConfidential = file.parents.includes(POLICY_FOLDER_IDS.confidential);
+  if (!isGeneral && !isConfidential) {
+    throw new Error("The requested file is not in the policy library.");
+  }
+  if (isConfidential && !allowConfidential) {
+    const error = new Error("You do not have permission to access this confidential policy.");
+    error.statusCode = 403;
+    throw error;
+  }
+
+  let response;
+  if (file.mimeType === "application/vnd.google-apps.document") {
+    response = await drive.files.export(
+      { fileId, mimeType: "application/pdf" },
+      { responseType: "arraybuffer" }
+    );
+  } else if (file.mimeType === "application/pdf") {
+    response = await drive.files.get(
+      { fileId, alt: "media" },
+      { responseType: "arraybuffer" }
+    );
+  } else {
+    throw new Error("This policy file cannot be converted to PDF.");
+  }
+
+  const buffer = Buffer.isBuffer(response.data)
+    ? response.data
+    : Buffer.from(response.data);
+
+  if (!buffer.length) throw new Error("The policy document is empty.");
+  if (buffer.length > 25 * 1024 * 1024) {
+    throw new Error("The policy document is too large to download through the portal.");
+  }
+
+  return {
+    buffer,
+    fileName: String(file.name || "Royal-Pixel-Policy")
+      .replace(/[\\/:*?"<>|\r\n]/g, "_")
+      .replace(/\.pdf$/i, "")
+      .slice(0, 140) + ".pdf",
+  };
+}
