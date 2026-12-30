@@ -228,19 +228,16 @@ export const handler = async (event) => {
       });
     }
 
-    const isAdministrator =
-      String(requesterRoleMatches[0].RoleName ?? "").trim().toLowerCase() ===
-      "administrator";
+    const requesterDepartmentId = String(requester.DepartmentID ?? "").trim();
+    const requesterDepartmentName = String(requesterDepartmentMatches[0].DepartmentName ?? "").trim().toLowerCase();
+    const requesterRoleName = String(requesterRoleMatches[0].RoleName ?? "").trim().toLowerCase();
+    const isAdministrator = requesterRoleName === "administrator";
+    const isExecutiveOffice = requesterDepartmentId === "Executive_Office" || requesterDepartmentName === "executive office";
+    const isHumanResources = requesterDepartmentId === "Human_Resources" || requesterDepartmentName === "human resources";
+    const isDirector = requesterRoleName === "director" || String(requester.Position ?? "").trim().toLowerCase() === "director";
 
-    if (
-      !isAdministrator &&
-      !AUTHORIZED_DEPARTMENTS.has(
-        String(requester.DepartmentID ?? "").trim()
-      )
-    ) {
-      return response(403, {
-        error: "Executive Office or Human Resources access required.",
-      });
+    if (!isAdministrator && !isExecutiveOffice && !isHumanResources && !isDirector) {
+      return response(403, { error: "You do not have permission to edit employee records." });
     }
 
     let body;
@@ -295,6 +292,74 @@ export const handler = async (event) => {
 
     const { row, sheetRowNumber } = matches[0];
 
+    const targetDepartmentId = getColumn(row, employeeHeaders, "DepartmentID");
+    const requestedPosition = String(body.position ?? "").trim();
+    const requestedTitle = String(body.title ?? "").trim();
+    const originalPosition = getColumn(row, employeeHeaders, "Position");
+    const originalTitle = getColumn(row, employeeHeaders, "Title");
+
+    // Directors can edit only Position and Title for employees in their own department.
+    if (!isAdministrator && !isExecutiveOffice && !isHumanResources) {
+      if (!isDirector || targetDepartmentId !== requesterDepartmentId) {
+        return response(403, { error: "Directors may only edit employees assigned to their own department." });
+      }
+      const restrictedChanges = [
+        ["firstName", getColumn(row, employeeHeaders, "FirstName")],
+        ["lastName", getColumn(row, employeeHeaders, "LastName")],
+        ["username", getColumn(row, employeeHeaders, "Username")],
+        ["departmentId", targetDepartmentId],
+        ["roleId", getColumn(row, employeeHeaders, "RoleID")],
+        ["accountStatus", getColumn(row, employeeHeaders, "AccountStatus")],
+      ];
+      if (restrictedChanges.some(([key, current]) => String(body[key] ?? "").trim() !== current) ||
+          (body.newPassword && String(body.newPassword).length > 0)) {
+        return response(403, { error: "Directors may only change an employee's Position and Title. Account, department, and system permissions are restricted." });
+      }
+      if (!requestedPosition || requestedPosition.length > 150 || requestedTitle.length > 150) {
+        return response(400, { error: "A valid Position and Title are required." });
+      }
+      if (employeeHeaders.indexOf("Title") === -1) {
+        return response(409, { error: "The Employees worksheet must include a Title column before Directors can edit employee titles." });
+      }
+      const updatedDirectorRow = [...row];
+      while (updatedDirectorRow.length < employeeHeaders.length) updatedDirectorRow.push("");
+      updatedDirectorRow[employeeHeaders.indexOf("Position")] = requestedPosition;
+      updatedDirectorRow[employeeHeaders.indexOf("Title")] = requestedTitle;
+      if (employeeHeaders.includes("UpdatedAt")) updatedDirectorRow[employeeHeaders.indexOf("UpdatedAt")] = new Date().toISOString();
+      await updateSheetRow(`'Employees'!A${sheetRowNumber}:${columnLetter(employeeHeaders.length)}${sheetRowNumber}`, [updatedDirectorRow]);
+      return response(200, { success: true, message: "Employee Position and Title updated successfully." });
+    }
+
+    // HR may manage HR employees' Position, Title, and active status. Across other departments,
+    // HR's employee-edit permission is limited to appointing a department head.
+    if (isHumanResources && !isAdministrator && !isExecutiveOffice) {
+      const requestedDepartment = String(body.departmentId ?? "").trim();
+      const requestedRole = String(body.roleId ?? "").trim();
+      const requestedStatus = String(body.accountStatus ?? "").trim();
+      const hrTarget = targetDepartmentId === requesterDepartmentId;
+      const isHeadAppointment = !hrTarget && requestedPosition.toLowerCase() === "director" &&
+        requestedDepartment === targetDepartmentId &&
+        requestedRole === getColumn(row, employeeHeaders, "RoleID") &&
+        requestedStatus === getColumn(row, employeeHeaders, "AccountStatus") &&
+        String(body.firstName ?? "").trim() === getColumn(row, employeeHeaders, "FirstName") &&
+        String(body.lastName ?? "").trim() === getColumn(row, employeeHeaders, "LastName") &&
+        normalizeUsername(body.username) === normalizeUsername(getColumn(row, employeeHeaders, "Username")) &&
+        !body.newPassword;
+      if (!hrTarget && !isHeadAppointment) {
+        return response(403, { error: "Human Resources may manage HR employees and appoint department heads in other departments." });
+      }
+      if (hrTarget && (
+        String(body.firstName ?? "").trim() !== getColumn(row, employeeHeaders, "FirstName") ||
+        String(body.lastName ?? "").trim() !== getColumn(row, employeeHeaders, "LastName") ||
+        normalizeUsername(body.username) !== normalizeUsername(getColumn(row, employeeHeaders, "Username")) ||
+        requestedDepartment !== targetDepartmentId ||
+        requestedRole !== getColumn(row, employeeHeaders, "RoleID") ||
+        Boolean(body.newPassword)
+      )) {
+        return response(403, { error: "Human Resources may only change HR employees' Position, Title, and account status." });
+      }
+    }
+
     const targetUid = getColumn(
       row,
       employeeHeaders,
@@ -339,6 +404,7 @@ export const handler = async (event) => {
     const lastName = String(body.lastName ?? "").trim();
     const username = String(body.username ?? "").trim();
     const position = String(body.position ?? "").trim();
+    const title = String(body.title ?? "").trim();
     const departmentId = String(body.departmentId ?? "").trim();
     const roleId = String(body.roleId ?? "").trim();
     const accountStatus = String(body.accountStatus ?? "").trim();
@@ -525,6 +591,7 @@ export const handler = async (event) => {
     setColumn("Email", newEmail);
     setColumn("DepartmentID", departmentId);
     setColumn("Position", position);
+    if (employeeHeaders.includes("Title")) setColumn("Title", title);
     setColumn("RoleID", roleId);
     setColumn("AccountStatus", accountStatus);
     setColumn("UpdatedAt", now);
