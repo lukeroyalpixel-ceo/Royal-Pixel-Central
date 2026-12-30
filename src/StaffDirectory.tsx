@@ -860,7 +860,7 @@ export default function StaffDirectory({
                   />
                 </label>}
 
-                {!permissions.canEditOwnDepartment && <label>
+                <label>
                   Position
                   <input
                     value={form.position}
