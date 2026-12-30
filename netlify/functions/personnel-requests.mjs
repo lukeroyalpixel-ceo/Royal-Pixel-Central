@@ -290,7 +290,8 @@ export const handler = async (event) => {
       const receivingDirectors = employees.filter((candidate) =>
         active(candidate.AccountStatus) &&
         norm(candidate.DepartmentID) === norm(record.ToDepartmentID) &&
-        lower(candidate.Position) === "director"
+        (lower(candidate.Position) === "director" ||
+          roles.some((role) => norm(role.RoleID) === norm(candidate.RoleID) && lower(role.RoleName) === "director"))
       );
       const isReceivingHead = norm(requester.DepartmentID) === norm(record.ToDepartmentID) &&
         (designatedHeadId
