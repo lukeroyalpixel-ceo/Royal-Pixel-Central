@@ -26,6 +26,8 @@ const ALLOWED_FUNCTIONS = new Set([
   "get-employee-options",
   "get-employees",
   "get-projects",
+  "get-policies",
+  "download-policy",
   "get-requests",
   "remove-project-assignment",
   "reset-employee-password",
