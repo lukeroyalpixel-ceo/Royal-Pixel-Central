@@ -53,6 +53,7 @@ type Permissions = {
   canCreateEmployees: boolean;
   canEditOwnDepartment: boolean;
   isDirector: boolean;
+  isHumanResources: boolean;
   departmentId: string;
   isAdministrator: boolean;
 };
@@ -69,6 +70,7 @@ const initialPermissions: Permissions = {
   canCreateEmployees: false,
   canEditOwnDepartment: false,
   isDirector: false,
+  isHumanResources: false,
   departmentId: "",
   isAdministrator: false,
 };
@@ -679,7 +681,7 @@ export default function StaffDirectory({
                         <Pencil size={15} />
                       </button>
 
-                      {!permissions.canEditOwnDepartment && <button
+                      {!permissions.canEditOwnDepartment && (!permissions.isHumanResources || person.departmentId === permissions.departmentId) && <button
                         type="button"
                         title="Reset password"
                         disabled={
