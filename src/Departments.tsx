@@ -17,6 +17,7 @@ type DepartmentEmployee = {
   lastName: string;
   fullName: string;
   position: string;
+  role: string;
 };
 
 type DepartmentRecord = {
@@ -425,7 +426,7 @@ export default function Departments() {
             <form onSubmit={(event) => { event.preventDefault(); void saveDepartmentChange("change-head"); }}>
               <label>Department Head<select required value={headEmployeeId} onChange={(event) => setHeadEmployeeId(event.target.value)}>
                 <option value="">Select employee</option>
-                {[...(selectedDepartment.director ? [selectedDepartment.director] : []), ...selectedDepartment.members].map((employee) => <option key={employee.employeeId} value={employee.employeeId}>{employee.fullName} — {employee.position}</option>)}
+                {[...(selectedDepartment.director ? [selectedDepartment.director] : []), ...selectedDepartment.members].filter((employee) => employee.position.toLowerCase() === "director" || employee.role.toLowerCase() === "director").map((employee) => <option key={employee.employeeId} value={employee.employeeId}>{employee.fullName} — {employee.position}</option>)}
               </select></label>
               <div className="staff-modal-footer"><button type="button" className="secondary-button" onClick={() => setShowHeadModal(false)} disabled={savingDepartment}>Cancel</button><button type="submit" className="primary-button" disabled={savingDepartment}>{savingDepartment ? "Saving..." : "Save Department Head"}</button></div>
             </form>
