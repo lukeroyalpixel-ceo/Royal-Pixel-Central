@@ -50,7 +50,7 @@ export default function Departments() {
   const [permissions, setPermissions] = useState({ canEditDepartmentDetails: false, canChangeDepartmentHeads: false });
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [showHeadModal, setShowHeadModal] = useState(false);
-  const [departmentForm, setDepartmentForm] = useState({ departmentName: "", description: "" });
+  const [departmentForm, setDepartmentForm] = useState({ departmentName: "", description: "", isActive: true });
   const [headEmployeeId, setHeadEmployeeId] = useState("");
   const [savingDepartment, setSavingDepartment] = useState(false);
   const [departmentActionError, setDepartmentActionError] = useState("");
@@ -246,7 +246,7 @@ export default function Departments() {
                 {selectedDepartment.isActive ? "Active" : "Inactive"}
               </span>
               {permissions.canEditDepartmentDetails && <button type="button" className="secondary-button" onClick={() => {
-                setDepartmentForm({ departmentName: selectedDepartment.departmentName, description: selectedDepartment.description });
+                setDepartmentForm({ departmentName: selectedDepartment.departmentName, description: selectedDepartment.description, isActive: selectedDepartment.isActive });
                 setDepartmentActionError("");
                 setShowDetailsModal(true);
               }}>Edit Department</button>}
@@ -412,6 +412,7 @@ export default function Departments() {
               <div className="staff-form-grid">
                 <label className="staff-form-full">Department Name<input required maxLength={150} value={departmentForm.departmentName} onChange={(event) => setDepartmentForm({ ...departmentForm, departmentName: event.target.value })} /></label>
                 <label className="staff-form-full">Description<textarea maxLength={2000} value={departmentForm.description} onChange={(event) => setDepartmentForm({ ...departmentForm, description: event.target.value })} rows={5} /></label>
+                <label className="staff-form-full">Department Status<select value={departmentForm.isActive ? "active" : "inactive"} onChange={(event) => setDepartmentForm({ ...departmentForm, isActive: event.target.value === "active" })}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
               </div>
               <div className="staff-modal-footer"><button type="button" className="secondary-button" onClick={() => setShowDetailsModal(false)} disabled={savingDepartment}>Cancel</button><button type="submit" className="primary-button" disabled={savingDepartment}>{savingDepartment ? "Saving..." : "Save Department"}</button></div>
             </form>
