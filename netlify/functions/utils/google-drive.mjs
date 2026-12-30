@@ -414,6 +414,15 @@ export async function getTerminationAttachment(fileId) {
   if (!file.id || file.trashed || !file.parents?.length) {
     throw new Error("The requested attachment was not found.");
   }
+  const folderResult = await drive.files.list({
+    q: "name = '" + TERMINATION_ATTACHMENTS_FOLDER_NAME + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+    fields: "files(id)",
+    pageSize: 10,
+  });
+  const folderIds = (folderResult.data.files || []).map((folder) => folder.id).filter(Boolean);
+  if (folderIds.length !== 1 || !file.parents.some((parent) => folderIds.includes(parent))) {
+    throw new Error("The requested file is not in the private termination evidence folder.");
+  }
   const media = await drive.files.get(
     { fileId, alt: "media" },
     { responseType: "arraybuffer" }
