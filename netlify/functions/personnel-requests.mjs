@@ -91,7 +91,7 @@ async function identify(event) {
 
   const decoded = await adminAuth.verifyIdToken(token, true);
   const [employeeRows, departmentRows, roleRows] = await Promise.all([
-    getSheetRows("'Employees'!A1:O"),
+    getSheetRows("'Employees'!A1:Z"),
     getSheetRows("'Departments'!A1:E"),
     getSheetRows("'Roles'!A1:E"),
   ]);
