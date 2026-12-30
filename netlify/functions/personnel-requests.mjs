@@ -289,6 +289,7 @@ export const handler = async (event) => {
       const updated = { ...record, Status: decision === "accept" ? "Accepted" : "Declined",
         UpdatedByEmployeeID: norm(requester.EmployeeID), UpdatedByName: requesterName,
         UpdatedAt: now, DecisionReason: decision === "decline" ? reason.slice(0, 4000) : "" };
+      let transferRollback = null;
       if (decision === "accept") {
         const roleMatches = roles.filter((role) => norm(role.RoleID) === norm(employee.RoleID));
         if (roleMatches.length !== 1) return reply(409, { error: "The employee's system role could not be uniquely verified." });
@@ -299,19 +300,45 @@ export const handler = async (event) => {
         const employeeRowNumber = employeeSheetRow(employeeRows, norm(employee.EmployeeID));
         if (!employeeRowNumber) return reply(409, { error: "The employee worksheet row could not be uniquely identified." });
         const employeeHeaders = employeeRows[0];
-        const row = [...employeeRows[employeeRowNumber - 1]];
+        const originalEmployeeRow = [...employeeRows[employeeRowNumber - 1]];
+        const row = [...originalEmployeeRow];
         while (row.length < employeeHeaders.length) row.push("");
         row[employeeHeaders.indexOf("DepartmentID")] = norm(targetDepartment.DepartmentID);
         if (employeeHeaders.includes("UpdatedAt")) row[employeeHeaders.indexOf("UpdatedAt")] = now;
+        transferRollback = { uid, user, employeeRowNumber, employeeHeaders, originalEmployeeRow };
         await adminAuth.setCustomUserClaims(uid, newClaims);
         try {
           await updateSheetRow(`'Employees'!A${employeeRowNumber}:${colLetter(employeeHeaders.length)}${employeeRowNumber}`, [row]);
         } catch (error) {
+          try {
+            await updateSheetRow(`'Employees'!A${employeeRowNumber}:${colLetter(employeeHeaders.length)}${employeeRowNumber}`, [originalEmployeeRow]);
+          } catch (rollbackError) {
+            console.error("Transfer employee-row rollback failed:", rollbackError.message);
+          }
           await adminAuth.setCustomUserClaims(uid, user.customClaims || {});
           throw error;
         }
       }
-      await updateDisciplinarySheetRow(`'${TRANSFER_SHEET}'!A${rowNumber}:R${rowNumber}`, [recordRow(TRANSFER_HEADERS, updated)]);
+      try {
+        await updateDisciplinarySheetRow(`'${TRANSFER_SHEET}'!A${rowNumber}:R${rowNumber}`, [recordRow(TRANSFER_HEADERS, updated)]);
+      } catch (error) {
+        if (transferRollback) {
+          try {
+            await updateSheetRow(
+              `'Employees'!A${transferRollback.employeeRowNumber}:${colLetter(transferRollback.employeeHeaders.length)}${transferRollback.employeeRowNumber}`,
+              [transferRollback.originalEmployeeRow]
+            );
+          } catch (rollbackError) {
+            console.error("Transfer rollback after request-log failure failed:", rollbackError.message);
+          }
+          try {
+            await adminAuth.setCustomUserClaims(transferRollback.uid, transferRollback.user.customClaims || {});
+          } catch (rollbackError) {
+            console.error("Transfer claims rollback after request-log failure failed:", rollbackError.message);
+          }
+        }
+        throw error;
+      }
       await notify(decision === "accept" ? "Employee Transfer Accepted" : "Employee Transfer Declined",
         `${norm(record.EmployeeName)}'s transfer request was ${decision === "accept" ? "accepted" : "declined"}.`,
         [
@@ -337,7 +364,7 @@ export const handler = async (event) => {
       const department = departmentFor(departments, employee.DepartmentID);
       if (!department) return reply(409, { error: "The employee's department could not be verified." });
       const data = await readRequestSheet(TERMINATION_SHEET, TERMINATION_HEADERS);
-      if (data.records.some((record) => norm(record.EmployeeID) === employeeId && ["pending review", "approved"].includes(lower(record.Status)))) {
+      if (data.records.some((record) => norm(record.EmployeeID) === employeeId && ["pending review", "approved - awaiting execution"].includes(lower(record.Status)))) {
         return reply(409, { error: "An open termination request already exists for this employee." });
       }
       const uploadedAttachments = [];
@@ -416,19 +443,39 @@ export const handler = async (event) => {
       const user = await adminAuth.getUser(uid);
       await adminAuth.updateUser(uid, { disabled: true });
       const employeeHeaders = employeeRows[0];
-      const row = [...employeeRows[sheetRowNumber - 1]];
+      const originalEmployeeRow = [...employeeRows[sheetRowNumber - 1]];
+      const row = [...originalEmployeeRow];
       while (row.length < employeeHeaders.length) row.push("");
       row[employeeHeaders.indexOf("AccountStatus")] = "Inactive";
       if (employeeHeaders.includes("UpdatedAt")) row[employeeHeaders.indexOf("UpdatedAt")] = now;
       try {
         await updateSheetRow(`'Employees'!A${sheetRowNumber}:${colLetter(employeeHeaders.length)}${sheetRowNumber}`, [row]);
       } catch (error) {
+        try {
+          await updateSheetRow(`'Employees'!A${sheetRowNumber}:${colLetter(employeeHeaders.length)}${sheetRowNumber}`, [originalEmployeeRow]);
+        } catch (rollbackError) {
+          console.error("Termination employee-row rollback failed:", rollbackError.message);
+        }
         await adminAuth.updateUser(uid, { disabled: user.disabled });
         throw error;
       }
       const updated = { ...record, Status: "Executed", ExecutedByEmployeeID: norm(requester.EmployeeID),
         ExecutedByName: requesterName, ExecutedAt: now };
-      await updateDisciplinarySheetRow(`'${TERMINATION_SHEET}'!A${rowNumber}:T${rowNumber}`, [recordRow(TERMINATION_HEADERS, updated)]);
+      try {
+        await updateDisciplinarySheetRow(`'${TERMINATION_SHEET}'!A${rowNumber}:T${rowNumber}`, [recordRow(TERMINATION_HEADERS, updated)]);
+      } catch (error) {
+        try {
+          await updateSheetRow(`'Employees'!A${sheetRowNumber}:${colLetter(employeeHeaders.length)}${sheetRowNumber}`, [originalEmployeeRow]);
+        } catch (rollbackError) {
+          console.error("Termination rollback after request-log failure failed:", rollbackError.message);
+        }
+        try {
+          await adminAuth.updateUser(uid, { disabled: user.disabled });
+        } catch (rollbackError) {
+          console.error("Termination Firebase rollback after request-log failure failed:", rollbackError.message);
+        }
+        throw error;
+      }
       await notify("Employee Termination Executed", `${norm(record.EmployeeName)}'s employment termination was executed.`, [
         { name: "Employee", value: norm(record.EmployeeName), inline: true },
         { name: "Executed By", value: requesterName, inline: true },
