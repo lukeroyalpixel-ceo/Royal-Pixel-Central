@@ -262,7 +262,7 @@ export default function PersonnelRequests({ departmentId = "" }: { departmentId?
               <p style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{item.Reason}</p>
               <p style={{ fontSize: 12, opacity: .7 }}>Submitted by {item.InitiatedByName}</p>
               {files.length > 0 && <div style={{ fontSize: 12, margin: "8px 0", display: "grid", gap: 6 }}>
-                **Attachments**
+                <strong>Attachments</strong>
                 {files.map((file) => <div key={file.fileId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <span>{file.fileName}</span>
                   {permissions.canReviewTermination && <button type="button" style={buttonStyle} onClick={() => void downloadAttachment(item.RequestID, file.fileId)}>Download</button>}
