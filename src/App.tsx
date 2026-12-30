@@ -26,6 +26,7 @@ import Applications from "./Applications";
 import Requests from "./Requests";
 import DisciplinaryRecords from "./DisciplinaryRecords";
 import Reports from "./Reports";
+import Policies from "./Policies";
 import PublicApplication from "./PublicApplication";
 import LoadingIntro from "./LoadingIntro";
 import { useInactivityLogout } from "./useInactivityLogout";
@@ -1257,6 +1258,8 @@ function App() {
                 </div>
               </section>
             )
+          ) : activePage === "Policies" ? (
+            <Policies />
           ) : activePage === "Requests" ? (
             <>
               <div className="welcome-row">
