@@ -108,12 +108,25 @@ async function identify(event) {
   if (!requesterDepartment || roleMatches.length !== 1) {
     return { error: reply(403, { error: "Your current department and role could not be uniquely verified." }) };
   }
+  const requesterIsDirector = isDirector(requester, roleMatches[0]);
+  const departmentHeadId = norm(requesterDepartment.DepartmentHeadEmployeeID);
+  const legacyDirectors = employees.filter((employee) =>
+    active(employee.AccountStatus) &&
+    norm(employee.DepartmentID) === norm(requester.DepartmentID) &&
+    lower(employee.Position) === "director"
+  );
+  const isDepartmentHead = departmentHeadId
+    ? norm(requester.EmployeeID) === departmentHeadId
+    : requesterIsDirector && legacyDirectors.length === 1 &&
+      norm(legacyDirectors[0].EmployeeID) === norm(requester.EmployeeID);
+
   return {
     requester, requesterDepartment, requesterRole: roleMatches[0],
     employees, departments, roles, employeeRows,
     isExecutive: isExec(requester, requesterDepartment),
     isHumanResources: isHr(requester, requesterDepartment),
-    isDirector: isDirector(requester, roleMatches[0]),
+    isDirector: requesterIsDirector,
+    isDepartmentHead,
   };
 }
 async function notify(title, description, fields) {
@@ -138,7 +151,7 @@ export const handler = async (event) => {
     if (auth.error) return auth.error;
     const {
       requester, employees, departments, roles,
-      employeeRows, isExecutive, isHumanResources, isDirector,
+      employeeRows, isExecutive, isHumanResources, isDirector, isDepartmentHead,
     } = auth;
     const privileged = isExecutive || isHumanResources;
     const requesterName = fullName(requester);
@@ -166,7 +179,7 @@ export const handler = async (event) => {
         terminations,
         permissions: {
           canSubmitTransfer: isDirector || privileged,
-          canReviewTransfer: isDirector || privileged,
+          canReviewTransfer: isDepartmentHead || privileged,
           canSubmitTermination: isDirector || privileged,
           canReviewTermination: privileged,
           canExecuteTermination: privileged,
@@ -262,11 +275,10 @@ export const handler = async (event) => {
         norm(candidate.DepartmentID) === norm(record.ToDepartmentID) &&
         lower(candidate.Position) === "director"
       );
-      const isReceivingHead = isDirector &&
-        norm(requester.DepartmentID) === norm(record.ToDepartmentID) &&
+      const isReceivingHead = norm(requester.DepartmentID) === norm(record.ToDepartmentID) &&
         (designatedHeadId
           ? norm(requester.EmployeeID) === designatedHeadId
-          : receivingDirectors.length === 1 && norm(receivingDirectors[0].EmployeeID) === norm(requester.EmployeeID));
+          : isDirector && receivingDirectors.length === 1 && norm(receivingDirectors[0].EmployeeID) === norm(requester.EmployeeID));
       if (!isReceivingHead && !privileged) return reply(403, { error: "Only the designated receiving department head, HR, or Executive Office may decide this transfer." });
       const employee = employeeFor(employees, record.EmployeeID);
       if (!employee || norm(employee.DepartmentID) !== norm(record.FromDepartmentID)) return reply(409, { error: "The employee's department has changed since this request was submitted." });
