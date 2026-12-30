@@ -122,7 +122,7 @@ try {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: "x".repeat(12 * 1024 * 1024 + 1),
+      body: "x".repeat(24 * 1024 * 1024 + 1),
     }
   );
   const oversizedBody = await oversizedBodyResponse.json();

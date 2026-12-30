@@ -84,7 +84,7 @@ export const handler = async (event) => {
     // Employees now extends through column O for AvatarURL.
     const [employeeRows, departmentRows, roleRows] =
       await Promise.all([
-        getSheetRows("'Employees'!A1:O"),
+        getSheetRows("'Employees'!A1:Z"),
         getSheetRows("'Departments'!A1:E"),
         getSheetRows("'Roles'!A1:E"),
       ]);
@@ -188,12 +188,24 @@ export const handler = async (event) => {
     const isAdministrator =
       requestingRole.toLowerCase() === "administrator";
 
-    const isAuthorizedDepartment = AUTHORIZED_DEPARTMENTS.has(
-      normalize(requestingEmployee.DepartmentID)
-    );
+    const requesterDepartmentName = normalize(requesterDepartmentMatches[0].DepartmentName).toLowerCase();
+    const isExecutiveOffice =
+      normalize(requestingEmployee.DepartmentID) === "Executive_Office" ||
+      requesterDepartmentName === "executive office";
+    const isHumanResources =
+      normalize(requestingEmployee.DepartmentID) === "Human_Resources" ||
+      requesterDepartmentName === "human resources";
+    const isAuthorizedDepartment =
+      AUTHORIZED_DEPARTMENTS.has(normalize(requestingEmployee.DepartmentID)) ||
+      isExecutiveOffice || isHumanResources;
 
+    const isDirector =
+      normalize(requestingEmployee.Position).toLowerCase() === "director" ||
+      requestingRole.toLowerCase() === "director";
     const canManageEmployees =
-      isAdministrator || isAuthorizedDepartment;
+      isAdministrator || isAuthorizedDepartment || isDirector;
+    const canCreateEmployees =
+      isAdministrator || isExecutiveOffice || isHumanResources;
 
     // Exclude duplicate EmployeeIDs so the directory does not present
     // ambiguous employee records as separate, valid identities.
@@ -222,6 +234,7 @@ export const handler = async (event) => {
         .filter(Boolean)
         .join(" "),
       position: employee.Position,
+      title: employee.Title || "",
       departmentId: employee.DepartmentID,
       department:
         departmentMap.get(normalize(employee.DepartmentID)) ||
@@ -241,6 +254,11 @@ export const handler = async (event) => {
       permissions: {
         canViewDirectory: true,
         canManageEmployees,
+        canCreateEmployees,
+        canEditOwnDepartment: isDirector && !isAdministrator && !isAuthorizedDepartment,
+        departmentId: normalize(requestingEmployee.DepartmentID),
+        isDirector,
+        isHumanResources,
         isAdministrator,
       },
     });

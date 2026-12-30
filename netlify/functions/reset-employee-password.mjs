@@ -79,7 +79,7 @@ export const handler = async (event) => {
     const decodedToken = await adminAuth.verifyIdToken(token, true);
 
     const [employeeRows, departmentRows, roleRows] = await Promise.all([
-      getSheetRows("'Employees'!A1:N"),
+      getSheetRows("'Employees'!A1:Z"),
       getSheetRows("'Departments'!A1:E"),
       getSheetRows("'Roles'!A1:E"),
     ]);
@@ -171,6 +171,13 @@ export const handler = async (event) => {
     const isAdministrator =
       getColumn(requestingRoleMatches[0], roleHeaders, "RoleName").toLowerCase() ===
       "administrator";
+    const requestingDepartmentName = getColumn(requestingDepartmentMatches[0], departmentHeaders, "DepartmentName").toLowerCase();
+    const isExecutiveOffice =
+      requestingDepartmentId === "Executive_Office" ||
+      requestingDepartmentName === "executive office";
+    const isHumanResources =
+      requestingDepartmentId === "Human_Resources" ||
+      requestingDepartmentName === "human resources";
 
     const hasAccess =
       isAdministrator ||
@@ -240,6 +247,17 @@ export const handler = async (event) => {
     const employeeIndex = matchingEmployeeIndexes[0];
     const employeeRow = [...employeeRows[employeeIndex]];
 
+    const targetDepartmentId = getColumn(employeeRow, employeeHeaders, "DepartmentID");
+    if (
+      !isAdministrator &&
+      isHumanResources &&
+      targetDepartmentId !== requestingDepartmentId
+    ) {
+      return response(403, {
+        error: "Human Resources may reset passwords only for employees assigned to Human Resources.",
+      });
+    }
+
     const targetUid = getColumn(
       employeeRow,
       employeeHeaders,
@@ -290,7 +308,8 @@ export const handler = async (event) => {
     // Only an existing Administrator may reset an Administrator account.
     if (
       targetRoleName.toLowerCase() === "administrator" &&
-      !isAdministrator
+      !isAdministrator &&
+      !isExecutiveOffice
     ) {
       return response(403, {
         error: "Only an existing Administrator can reset an Administrator account.",

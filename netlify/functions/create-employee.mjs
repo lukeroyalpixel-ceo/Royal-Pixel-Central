@@ -1,9 +1,11 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { adminAuth } from "./utils/firebase-admin.mjs";
+import { sendDiscordNotification } from "./utils/discord-notifications.mjs";
 import {
   getSheetRows,
   appendSheetRow,
+  updateSheetRow,
 } from "./utils/google-sheets.mjs";
 
 const headers = {
@@ -84,7 +86,7 @@ export const handler = async (event) => {
       await Promise.all([
         getSheetRows("'Departments'!A1:E"),
         getSheetRows("'Roles'!A1:E"),
-        getSheetRows("'Employees'!A1:N"),
+        getSheetRows("'Employees'!A1:Z"),
       ]);
 
     if (
@@ -185,6 +187,9 @@ export const handler = async (event) => {
     const isAdministrator =
       getColumn(requestingRoleMatches[0], roleHeaders, "RoleName").toLowerCase() ===
       "administrator";
+    const isExecutiveOffice =
+      getColumn(requestingEmployee, employeeHeaders, "DepartmentID") === "Executive_Office" ||
+      getColumn(requestingDepartmentMatches[0], departmentHeaders, "DepartmentName").toLowerCase() === "executive office";
 
     const hasAccess =
       isAdministrator ||
@@ -196,6 +201,11 @@ export const handler = async (event) => {
       return response(403, {
         error: "Executive Office or Human Resources access required.",
       });
+    }
+
+    if (!employeeHeaders.includes("Title")) {
+      employeeHeaders.push("Title");
+      await updateSheetRow("'Employees'!A1:Z1", [employeeHeaders]);
     }
 
     let body;
@@ -224,6 +234,7 @@ export const handler = async (event) => {
 
     const displayName = String(body.displayName ?? "").trim();
     const position = String(body.position ?? "").trim();
+    const title = String(body.title ?? "").trim();
     const departmentId = String(body.departmentId ?? "").trim();
     const roleId = String(body.roleId ?? "").trim();
 
@@ -310,7 +321,8 @@ export const handler = async (event) => {
     // Only an existing Administrator can grant Administrator access.
     if (
       roleName.toLowerCase() === "administrator" &&
-      !isAdministrator
+      !isAdministrator &&
+      !isExecutiveOffice
     ) {
       return response(403, {
         error: "Only an existing Administrator can assign the Administrator role.",
@@ -367,6 +379,7 @@ export const handler = async (event) => {
       Email: "",
       DepartmentID: departmentId,
       Position: position,
+      Title: title,
       RoleID: roleId,
       AccountStatus: "Active",
       MustChangePassword: "TRUE",
@@ -384,7 +397,7 @@ export const handler = async (event) => {
     // deciding whether the Firebase account can safely be deleted.
     try {
       await appendSheetRow(
-        "'Employees'!A:N",
+        "'Employees'!A:Z",
         employeeValues
       );
 
@@ -398,6 +411,21 @@ export const handler = async (event) => {
 
         if (employeeIdExists) {
           employeeRecordSaved = true;
+
+          try {
+            await sendDiscordNotification({
+              title: "New Employee Account Created",
+              description: "A new employee account was created in Royal Pixel Central.",
+              fields: [
+                { name: "Employee", value: displayName, inline: true },
+                { name: "Username", value: username, inline: true },
+                { name: "Department", value: departmentName, inline: true },
+                { name: "Position", value: position, inline: true },
+              ],
+            });
+          } catch (notificationError) {
+            console.error("Employee creation Discord notification failed:", notificationError.message);
+          }
 
           // The append was committed despite its ambiguous response. Return
           // the generated credential because the employee record is present.
@@ -431,6 +459,23 @@ export const handler = async (event) => {
       }
 
       throw appendError;
+    }
+
+    // Notify the connected Discord channel after the account and employee row exist.
+    try {
+      await sendDiscordNotification({
+        title: "New Employee Account Created",
+        description: "A new employee account was created in Royal Pixel Central.",
+        fields: [
+          { name: "Employee", value: displayName, inline: true },
+          { name: "Username", value: username, inline: true },
+          { name: "Department", value: departmentName, inline: true },
+          { name: "Position", value: position, inline: true },
+          { name: "Created By", value: [getColumn(requestingEmployee, employeeHeaders, "FirstName"), getColumn(requestingEmployee, employeeHeaders, "LastName")].filter(Boolean).join(" ") || "Authorized employee" },
+        ],
+      });
+    } catch (notificationError) {
+      console.error("Employee creation Discord notification failed:", notificationError.message);
     }
 
     // The temporary password is returned only in this creation response.

@@ -9,6 +9,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { auth } from "./firebase";
+import PersonnelRequests from "./PersonnelRequests";
 
 type DepartmentEmployee = {
   employeeId: string;
@@ -16,6 +17,7 @@ type DepartmentEmployee = {
   lastName: string;
   fullName: string;
   position: string;
+  role: string;
 };
 
 type DepartmentRecord = {
@@ -31,6 +33,10 @@ type DepartmentRecord = {
 type DepartmentsResponse = {
   success: boolean;
   departments?: DepartmentRecord[];
+  permissions?: {
+    canEditDepartmentDetails?: boolean;
+    canChangeDepartmentHeads?: boolean;
+  };
   error?: string;
 };
 
@@ -42,6 +48,13 @@ export default function Departments() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [permissions, setPermissions] = useState({ canEditDepartmentDetails: false, canChangeDepartmentHeads: false });
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [showHeadModal, setShowHeadModal] = useState(false);
+  const [departmentForm, setDepartmentForm] = useState({ departmentName: "", description: "", isActive: true });
+  const [headEmployeeId, setHeadEmployeeId] = useState("");
+  const [savingDepartment, setSavingDepartment] = useState(false);
+  const [departmentActionError, setDepartmentActionError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -81,6 +94,15 @@ export default function Departments() {
 
         if (!cancelled) {
           setDepartments(data.departments || []);
+          setPermissions({
+            canEditDepartmentDetails: data.permissions?.canEditDepartmentDetails === true,
+            canChangeDepartmentHeads: data.permissions?.canChangeDepartmentHeads === true,
+          });
+          setSelectedDepartment((current) =>
+            current
+              ? (data.departments || []).find((item: DepartmentRecord) => item.departmentId === current.departmentId) || null
+              : null
+          );
         }
       } catch (err) {
         if (!cancelled) {
@@ -121,6 +143,34 @@ export default function Departments() {
   ).length;
 
   const inactiveCount = departments.length - activeCount;
+
+  async function saveDepartmentChange(action: "update-details" | "change-head") {
+    setSavingDepartment(true);
+    setDepartmentActionError("");
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error("You must be signed in to perform this action.");
+      const token = await user.getIdToken();
+      const response = await fetch("/.netlify/functions/update-department", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          departmentId: selectedDepartment?.departmentId,
+          ...(action === "update-details" ? departmentForm : { employeeId: headEmployeeId }),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || "Unable to update the department.");
+      setShowDetailsModal(false);
+      setShowHeadModal(false);
+      setReloadKey((value) => value + 1);
+    } catch (err) {
+      setDepartmentActionError(err instanceof Error ? err.message : "Unable to update the department.");
+    } finally {
+      setSavingDepartment(false);
+    }
+  }
 
   function openDepartment(department: DepartmentRecord) {
     setSelectedDepartment(department);
@@ -188,13 +238,25 @@ export default function Departments() {
               </div>
             </div>
 
-            <span
-              className={`department-status ${
-                selectedDepartment.isActive ? "active" : "inactive"
-              }`}
-            >
-              {selectedDepartment.isActive ? "Active" : "Inactive"}
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span
+                className={`department-status ${
+                  selectedDepartment.isActive ? "active" : "inactive"
+                }`}
+              >
+                {selectedDepartment.isActive ? "Active" : "Inactive"}
+              </span>
+              {permissions.canEditDepartmentDetails && <button type="button" className="secondary-button" onClick={() => {
+                setDepartmentForm({ departmentName: selectedDepartment.departmentName, description: selectedDepartment.description, isActive: selectedDepartment.isActive });
+                setDepartmentActionError("");
+                setShowDetailsModal(true);
+              }}>Edit Department</button>}
+              {permissions.canChangeDepartmentHeads && <button type="button" className="secondary-button" onClick={() => {
+                setHeadEmployeeId(selectedDepartment.director?.employeeId || "");
+                setDepartmentActionError("");
+                setShowHeadModal(true);
+              }}>Change Department Head</button>}
+            </div>
           </div>
 
           {selectedDepartment.description && (
@@ -343,6 +405,34 @@ export default function Departments() {
             )}
           </div>
         </div>
+        {showDetailsModal && <div className="staff-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingDepartment) setShowDetailsModal(false); }}>
+          <div className="staff-management-modal" role="dialog" aria-modal="true">
+            <div className="staff-modal-header"><div><div className="eyebrow">DEPARTMENT MANAGEMENT</div><h2>Edit Department</h2><p>Update department information.</p></div><button type="button" className="staff-modal-close" onClick={() => setShowDetailsModal(false)} disabled={savingDepartment}>×</button></div>
+            {departmentActionError && <div className="staff-action-message error">{departmentActionError}</div>}
+            <form onSubmit={(event) => { event.preventDefault(); void saveDepartmentChange("update-details"); }}>
+              <div className="staff-form-grid">
+                <label className="staff-form-full">Department Name<input required maxLength={150} value={departmentForm.departmentName} onChange={(event) => setDepartmentForm({ ...departmentForm, departmentName: event.target.value })} /></label>
+                <label className="staff-form-full">Description<textarea maxLength={2000} value={departmentForm.description} onChange={(event) => setDepartmentForm({ ...departmentForm, description: event.target.value })} rows={5} /></label>
+                <label className="staff-form-full">Department Status<select value={departmentForm.isActive ? "active" : "inactive"} onChange={(event) => setDepartmentForm({ ...departmentForm, isActive: event.target.value === "active" })}><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+              </div>
+              <div className="staff-modal-footer"><button type="button" className="secondary-button" onClick={() => setShowDetailsModal(false)} disabled={savingDepartment}>Cancel</button><button type="submit" className="primary-button" disabled={savingDepartment}>{savingDepartment ? "Saving..." : "Save Department"}</button></div>
+            </form>
+          </div>
+        </div>}
+        {showHeadModal && <div className="staff-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingDepartment) setShowHeadModal(false); }}>
+          <div className="staff-management-modal" role="dialog" aria-modal="true">
+            <div className="staff-modal-header"><div><div className="eyebrow">DEPARTMENT MANAGEMENT</div><h2>Change Department Head</h2><p>Select an active employee assigned to {selectedDepartment.departmentName}.</p></div><button type="button" className="staff-modal-close" onClick={() => setShowHeadModal(false)} disabled={savingDepartment}>×</button></div>
+            {departmentActionError && <div className="staff-action-message error">{departmentActionError}</div>}
+            <form onSubmit={(event) => { event.preventDefault(); void saveDepartmentChange("change-head"); }}>
+              <label>Department Head<select required value={headEmployeeId} onChange={(event) => setHeadEmployeeId(event.target.value)}>
+                <option value="">Select employee</option>
+                {[...(selectedDepartment.director ? [selectedDepartment.director] : []), ...selectedDepartment.members].filter((employee) => employee.position.toLowerCase() === "director" || employee.role.toLowerCase() === "director").map((employee) => <option key={employee.employeeId} value={employee.employeeId}>{employee.fullName} — {employee.position}</option>)}
+              </select></label>
+              <div className="staff-modal-footer"><button type="button" className="secondary-button" onClick={() => setShowHeadModal(false)} disabled={savingDepartment}>Cancel</button><button type="submit" className="primary-button" disabled={savingDepartment}>{savingDepartment ? "Saving..." : "Save Department Head"}</button></div>
+            </form>
+          </div>
+        </div>}
+        <PersonnelRequests departmentId={selectedDepartment.departmentId} />
       </div>
     );
   }
@@ -489,6 +579,7 @@ export default function Departments() {
           </span>
         </div>
       )}
+      <PersonnelRequests />
     </div>
   );
 }

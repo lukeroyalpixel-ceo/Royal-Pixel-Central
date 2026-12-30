@@ -76,12 +76,13 @@ export const handler = async (event) => {
 
     const decodedToken = await adminAuth.verifyIdToken(token, true);
 
-    const [departmentRows, employeeRows] = await Promise.all([
-      getSheetRows("'Departments'!A1:E"),
-      getSheetRows("'Employees'!A1:O"),
+    const [departmentRows, employeeRows, roleRows] = await Promise.all([
+      getSheetRows("'Departments'!A1:Z"),
+      getSheetRows("'Employees'!A1:Z"),
+      getSheetRows("'Roles'!A1:E"),
     ]);
 
-    if (!departmentRows.length || !employeeRows.length) {
+    if (!departmentRows.length || !employeeRows.length || !roleRows.length) {
       return jsonResponse(500, {
         error: "Department or employee worksheet headers could not be loaded.",
       });
@@ -89,6 +90,7 @@ export const handler = async (event) => {
 
     const departments = rowsToObjects(departmentRows);
     const employees = rowsToObjects(employeeRows);
+    const roles = rowsToObjects(roleRows);
 
     const matchingEmployees = employees.filter(
       (employee) =>
@@ -174,19 +176,22 @@ export const handler = async (event) => {
             .filter(Boolean)
             .join(" "),
           position: normalize(employee.Position),
+          role: normalize(roles.find((role) => normalize(role.RoleID) === normalize(employee.RoleID))?.RoleName),
         }));
 
+      const designatedHeadId = normalize(department.DepartmentHeadEmployeeID);
       const directors = departmentEmployees.filter(
-        (employee) =>
-          employee.position.toLowerCase() === "director"
+        (employee) => employee.position.toLowerCase() === "director" || employee.role.toLowerCase() === "director"
       );
 
-      // Do not arbitrarily select one person when multiple directors
-      // are assigned to the same department.
-      const director = directors.length === 1 ? directors[0] : null;
+      // A designated department head takes precedence. Legacy departments
+      // without the new column continue using the existing unique-Director rule.
+      const director = designatedHeadId
+        ? departmentEmployees.find((employee) => employee.employeeId === designatedHeadId) || null
+        : directors.length === 1 ? directors[0] : null;
 
       const members = director
-        ? departmentEmployees.filter((employee) => employee !== director)
+        ? departmentEmployees.filter((employee) => employee.employeeId !== director.employeeId)
         : departmentEmployees;
 
       return {
@@ -200,9 +205,23 @@ export const handler = async (event) => {
       };
     });
 
+    const requesterRoleMatches = roles.filter(
+      (role) => normalize(role.RoleID) === normalize(requestingEmployee.RoleID)
+    );
+    const requesterRole = requesterRoleMatches.length === 1 ? normalize(requesterRoleMatches[0].RoleName).toLowerCase() : "";
+    const requesterDepartment = requestingDepartmentMatches[0];
+    const requesterDepartmentName = normalize(requesterDepartment.DepartmentName).toLowerCase();
+    const isAdministrator = requesterRole === "administrator";
+    const isExecutiveOffice = normalize(requestingEmployee.DepartmentID) === "Executive_Office" || requesterDepartmentName === "executive office";
+    const isHumanResources = normalize(requestingEmployee.DepartmentID) === "Human_Resources" || requesterDepartmentName === "human resources";
+
     return jsonResponse(200, {
       success: true,
       departments: departmentDirectory,
+      permissions: {
+        canEditDepartmentDetails: isAdministrator || isExecutiveOffice,
+        canChangeDepartmentHeads: isAdministrator || isExecutiveOffice || isHumanResources,
+      },
     });
   } catch (error) {
     console.error("Get departments error:", error);

@@ -347,3 +347,93 @@ export async function getPolicyDocumentPdf(fileId, { allowConfidential = false }
       .slice(0, 140) + ".pdf",
   };
 }
+
+
+const TERMINATION_ATTACHMENTS_FOLDER_NAME = "Royal Pixel Management Group - Termination Attachments";
+const TERMINATION_ALLOWED_TYPES = new Map([
+  [".pdf", "application/pdf"],
+  [".doc", "application/msword"],
+  [".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  [".txt", "text/plain"],
+]);
+
+export async function uploadTerminationAttachment({ fileName, mimeType, base64Data }) {
+  if (!fileName || !mimeType || !base64Data) throw new Error("Attachment name, type, and contents are required.");
+  const safeName = String(fileName).replace(/[\\/:*?"<>|]/g, "_").trim().slice(0, 140);
+  const extension = safeName.slice(safeName.lastIndexOf(".")).toLowerCase();
+  if (TERMINATION_ALLOWED_TYPES.get(extension) !== mimeType) {
+    throw new Error("Disciplinary attachments must be PDF, DOC, DOCX, or TXT files.");
+  }
+  const cleanBase64 = String(base64Data).replace(/^data:[^;]+;base64,/, "").replace(/\\s/g, "");
+  if (!cleanBase64 || !/^[A-Za-z0-9+/]*={0,2}$/.test(cleanBase64)) throw new Error("The attachment data is invalid.");
+  const buffer = Buffer.from(cleanBase64, "base64");
+  if (!buffer.length || buffer.length > 5 * 1024 * 1024) throw new Error("Each attachment must be between 1 byte and 5 MB.");
+  if (mimeType === "application/pdf" && !buffer.subarray(0, 1024).includes(Buffer.from("%PDF-"))) throw new Error("The uploaded file is not a valid PDF.");
+  if (mimeType === "application/msword" && !buffer.subarray(0, 8).equals(DOC_BINARY_SIGNATURE)) throw new Error("The uploaded file is not a valid DOC document.");
+  if (mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" &&
+      !(buffer[0] === 0x50 && buffer[1] === 0x4b && [0x03,0x05,0x07].includes(buffer[2]) && [0x04,0x06,0x08].includes(buffer[3]))) {
+    throw new Error("The uploaded file is not a valid DOCX document.");
+  }
+  if (mimeType === "text/plain" && buffer.includes(0)) throw new Error("The TXT attachment contains invalid binary data.");
+
+  const drive = getDriveClient();
+  const folderResult = await drive.files.list({
+    q: "name = '" + TERMINATION_ATTACHMENTS_FOLDER_NAME + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+    fields: "files(id,name)", pageSize: 10,
+  });
+  const folders = folderResult.data.files || [];
+  if (folders.length > 1) throw new Error("Multiple termination attachment folders exist. Resolve the duplicates before uploading.");
+  let folderId = folders[0]?.id;
+  if (!folderId) {
+    const created = await drive.files.create({
+      requestBody: { name: TERMINATION_ATTACHMENTS_FOLDER_NAME, mimeType: "application/vnd.google-apps.folder" },
+      fields: "id",
+    });
+    folderId = created.data.id;
+  }
+  if (!folderId) throw new Error("Unable to prepare secure attachment storage.");
+  const uploaded = await drive.files.create({
+    requestBody: { name: randomUUID() + "-" + safeName, parents: [folderId] },
+    media: { mimeType, body: Readable.from(buffer) },
+    fields: "id,name,mimeType",
+  });
+  if (!uploaded.data.id) throw new Error("Google Drive did not return an attachment identifier.");
+  return { fileId: uploaded.data.id, fileName: safeName, mimeType };
+}
+
+export async function getTerminationAttachment(fileId) {
+  if (!fileId || typeof fileId !== "string" || fileId.length > 200) {
+    throw new Error("A valid attachment identifier is required.");
+  }
+  const drive = getDriveClient();
+  const metadata = await drive.files.get({
+    fileId,
+    fields: "id,name,mimeType,parents,trashed",
+  });
+  const file = metadata.data;
+  if (!file.id || file.trashed || !file.parents?.length) {
+    throw new Error("The requested attachment was not found.");
+  }
+  const folderResult = await drive.files.list({
+    q: "name = '" + TERMINATION_ATTACHMENTS_FOLDER_NAME + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+    fields: "files(id)",
+    pageSize: 10,
+  });
+  const folderIds = (folderResult.data.files || []).map((folder) => folder.id).filter(Boolean);
+  if (folderIds.length !== 1 || !file.parents.some((parent) => folderIds.includes(parent))) {
+    throw new Error("The requested file is not in the private termination evidence folder.");
+  }
+  const media = await drive.files.get(
+    { fileId, alt: "media" },
+    { responseType: "arraybuffer" }
+  );
+  const buffer = Buffer.isBuffer(media.data) ? media.data : Buffer.from(media.data);
+  if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
+    throw new Error("The requested attachment is empty or exceeds the allowed size.");
+  }
+  return {
+    buffer,
+    fileName: String(file.name || "disciplinary-record").replace(/^[0-9a-f-]{36}-/i, "").replace(/[\\/:*?"<>|\\r\\n]/g, "_").slice(0, 140),
+    mimeType: String(file.mimeType || "application/octet-stream"),
+  };
+}
