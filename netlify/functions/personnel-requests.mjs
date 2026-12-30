@@ -8,6 +8,7 @@ import {
   updateDisciplinarySheetRow,
 } from "./utils/google-sheets-disciplinary.mjs";
 import { sendDiscordNotification } from "./utils/discord-notifications.mjs";
+import { uploadTerminationAttachment } from "./utils/google-drive.mjs";
 
 const headers = {
   "Content-Type": "application/json",
@@ -200,6 +201,14 @@ export const handler = async (event) => {
       if (data.records.some((record) => norm(record.EmployeeID) === employeeId && lower(record.Status) === "pending")) {
         return reply(409, { error: "This employee already has a pending transfer request." });
       }
+      const uploadedAttachments = [];
+      try {
+        for (const attachment of attachments) {
+          uploadedAttachments.push(await uploadTerminationAttachment(attachment));
+        }
+      } catch (uploadError) {
+        return reply(400, { error: uploadError.message || "Unable to store the disciplinary attachments." });
+      }
       const request = {
         RequestID: randomUUID(), EmployeeID: employeeId, EmployeeName: fullName(employee),
         EmployeePosition: norm(employee.Position), FromDepartmentID: norm(source.DepartmentID),
@@ -282,7 +291,8 @@ export const handler = async (event) => {
       const employeeId = norm(body.employeeId);
       const reason = norm(body.reason);
       const attachments = Array.isArray(body.attachedDisciplinaryRecords) ? body.attachedDisciplinaryRecords : [];
-      if (!employeeId || !reason || attachments.length === 0) return reply(400, { error: "Employee, reason, and at least one attached disciplinary record are required." });
+      if (!employeeId || !reason || attachments.length === 0 || attachments.length > 3) return reply(400, { error: "Employee, reason, and between one and three attached disciplinary records are required." });
+      if (reason.length > 4000) return reply(400, { error: "The termination reason is too long." });
       const employee = employeeFor(employees, employeeId);
       if (!employee || !active(employee.AccountStatus)) return reply(404, { error: "The active employee could not be found." });
       if (!privileged && norm(employee.DepartmentID) !== norm(requester.DepartmentID)) return reply(403, { error: "Directors may only request termination for employees in their own department." });
@@ -296,7 +306,7 @@ export const handler = async (event) => {
         RequestID: randomUUID(), EmployeeID: employeeId, EmployeeName: fullName(employee),
         EmployeePosition: norm(employee.Position), EmployeeDepartmentID: norm(department.DepartmentID),
         EmployeeDepartmentName: norm(department.DepartmentName), Reason: reason.slice(0, 4000),
-        AttachedDisciplinaryRecords: JSON.stringify(attachments.map((item) => norm(item)).filter(Boolean).slice(0, 20)),
+        AttachedDisciplinaryRecords: JSON.stringify(uploadedAttachments),
         Status: "Pending Review", InitiatedByEmployeeID: norm(requester.EmployeeID),
         InitiatedByName: requesterName, InitiatedAt: now, ReviewedByEmployeeID: "",
         ReviewedByName: "", ReviewedAt: "", ReviewDecision: "", ReviewReason: "",
