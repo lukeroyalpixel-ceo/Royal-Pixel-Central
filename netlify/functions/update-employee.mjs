@@ -12,11 +12,6 @@ const headers = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const AUTHORIZED_DEPARTMENTS = new Set([
-  "Executive_Office",
-  "Human_Resources",
-]);
-
 const REQUIRED_EMPLOYEE_COLUMNS = [
   "EmployeeID",
   "FirebaseUID",
