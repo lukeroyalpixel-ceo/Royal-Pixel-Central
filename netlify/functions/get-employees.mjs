@@ -188,17 +188,20 @@ export const handler = async (event) => {
     const isAdministrator =
       requestingRole.toLowerCase() === "administrator";
 
-    const isAuthorizedDepartment = AUTHORIZED_DEPARTMENTS.has(
-      normalize(requestingEmployee.DepartmentID)
-    );
+    const requesterDepartmentName = normalize(requesterDepartmentMatches[0].DepartmentName).toLowerCase();
+    const isExecutiveOffice =
+      normalize(requestingEmployee.DepartmentID) === "Executive_Office" ||
+      requesterDepartmentName === "executive office";
+    const isHumanResources =
+      normalize(requestingEmployee.DepartmentID) === "Human_Resources" ||
+      requesterDepartmentName === "human resources";
+    const isAuthorizedDepartment =
+      AUTHORIZED_DEPARTMENTS.has(normalize(requestingEmployee.DepartmentID)) ||
+      isExecutiveOffice || isHumanResources;
 
     const isDirector =
       normalize(requestingEmployee.Position).toLowerCase() === "director" ||
       requestingRole.toLowerCase() === "director";
-    const isExecutiveOffice =
-      normalize(requestingEmployee.DepartmentID) === "Executive_Office";
-    const isHumanResources =
-      normalize(requestingEmployee.DepartmentID) === "Human_Resources";
     const canManageEmployees =
       isAdministrator || isAuthorizedDepartment || isDirector;
     const canCreateEmployees =
