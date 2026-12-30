@@ -85,7 +85,7 @@ export const handler = async (event) => {
       await Promise.all([
         getSheetRows("'Departments'!A1:E"),
         getSheetRows("'Roles'!A1:E"),
-        getSheetRows("'Employees'!A1:N"),
+        getSheetRows("'Employees'!A1:Z"),
       ]);
 
     if (
@@ -387,7 +387,7 @@ export const handler = async (event) => {
     // deciding whether the Firebase account can safely be deleted.
     try {
       await appendSheetRow(
-        "'Employees'!A:N",
+        "'Employees'!A:Z",
         employeeValues
       );
 
