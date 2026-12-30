@@ -8,7 +8,7 @@ import {
   updateDisciplinarySheetRow,
 } from "./utils/google-sheets-disciplinary.mjs";
 import { sendDiscordNotification } from "./utils/discord-notifications.mjs";
-import { uploadTerminationAttachment } from "./utils/google-drive.mjs";
+import { uploadTerminationAttachment, getTerminationAttachment } from "./utils/google-drive.mjs";
 
 const headers = {
   "Content-Type": "application/json",
@@ -183,6 +183,28 @@ export const handler = async (event) => {
 
     const action = norm(body.action);
     const now = new Date().toISOString();
+
+    if (action === "download-termination-attachment") {
+      if (!privileged) return reply(403, { error: "Only Human Resources or Executive Office may access termination evidence." });
+      const requestId = norm(body.requestId);
+      const fileId = norm(body.fileId);
+      if (!requestId || !fileId) return reply(400, { error: "A termination request and attachment are required." });
+      const data = await readRequestSheet(TERMINATION_SHEET, TERMINATION_HEADERS);
+      const matching = data.records.filter((record) => norm(record.RequestID) === requestId);
+      if (matching.length !== 1) return reply(matching.length ? 409 : 404, { error: "The termination request could not be uniquely found." });
+      let linkedFiles = [];
+      try { linkedFiles = JSON.parse(matching[0].AttachedDisciplinaryRecords || "[]"); } catch { /* malformed stored attachment data */ }
+      if (!linkedFiles.some((file) => norm(file.fileId) === fileId)) {
+        return reply(403, { error: "That file is not attached to the selected termination request." });
+      }
+      const file = await getTerminationAttachment(fileId);
+      return reply(200, {
+        success: true,
+        fileName: file.fileName,
+        mimeType: file.mimeType,
+        base64Data: file.buffer.toString("base64"),
+      });
+    }
 
     if (action === "submit-transfer") {
       if (!isDirector && !privileged) return reply(403, { error: "Only Directors, HR, or Executive Office may submit transfer requests." });
